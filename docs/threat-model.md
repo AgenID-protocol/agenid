@@ -58,7 +58,7 @@ Also in scope: the browser signer (`lib/client-crypto.ts`), the Supabase service
 **Vector** — edit the manifest after obtaining an assertion. **Impact** — an assertion about old claims appears to endorse new ones. **Mitigation** — assertions bind a `manifest_digest` and are re-checked at resolution against the *current* manifest; mismatch yields `assertion_not_applicable_to_current_manifest`. **Residual risk** — none material.
 
 ### T-7 · Replay of a registration
-**Vector** — resubmit a captured registration. **Impact** — overwrite or hijack an existing record. **Mitigation** — `createAgent` is an atomic insert returning `409 agent_exists` on a unique violation; a *different* key document under an existing `key_id` is `409 key_conflict`. **Residual risk** — none material.
+**Vector** — resubmit a captured registration. **Impact** — overwrite or hijack an existing record. **Mitigation** — registration is a single transactional write (`registerAgent`, migration `0007`) returning `409 agent_exists` on a unique violation; a *different* key document under an existing `key_id` is `409 key_conflict`. Neither refusal writes anything. **Residual risk** — none material.
 
 ### T-8 · Role and controller confusion
 **Vector** — register with an authority-role key, or a key controlling a different agent. **Impact** — privilege confusion between operator and authority. **Mitigation** — `role === "operator"` and `controller === agent_id` enforced server-side and in `@agenid/core`; strict schemas reject unknown members. **Residual risk** — none material.

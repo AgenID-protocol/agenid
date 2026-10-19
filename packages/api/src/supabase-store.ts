@@ -8,7 +8,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { KeyDocument, Manifest, ManifestProof, Revocation, VerificationAssertion } from "@agenid/core";
-import type { AgentRecord, LedgerEvent, RegistryStore, RevokeAgentInput } from "./store.js";
+import type { AgentRecord, LedgerEvent, RegisterAgentInput, RegisterAgentResult, RegistryStore, RevokeAgentInput } from "./store.js";
 
 interface AgentRow {
   agent_id: string;
@@ -97,6 +97,29 @@ export class SupabaseStore implements RegistryStore {
     const { data, error } = await this.client.from("agents").select("*").eq("agent_id", agentId).maybeSingle();
     if (error) throw new Error(`SupabaseStore.getAgent: ${error.message}`);
     return data ? toAgentRecord(data as AgentRow) : null;
+  }
+
+  /**
+   * One RPC, one transaction (migration 0007, `register_agent`). PostgREST runs each
+   * table call in its own transaction, so the four separate writes this replaces could
+   * stop after the agent row and leave it without its key or its ledger events.
+   */
+  async registerAgent({ record, keyDocument, events }: RegisterAgentInput): Promise<RegisterAgentResult> {
+    const { data, error } = await this.client.rpc("register_agent", {
+      p_agent: this.agentRow(record),
+      p_key_id: keyDocument.key_id,
+      p_key: keyDocument,
+      p_events: events.map((e) => ({
+        event_id: e.event_id,
+        agent_id: e.agent_id,
+        type: e.type,
+        occurred_at: e.occurred_at,
+        detail_ref: e.detail_ref,
+      }) satisfies EventRow),
+    });
+    if (error) throw new Error(`SupabaseStore.registerAgent: ${error.message}`);
+    if (data === "registered" || data === "agent_exists" || data === "key_conflict") return data;
+    throw new Error(`SupabaseStore.registerAgent: unexpected result ${JSON.stringify(data)}`);
   }
 
   async putAgent(record: AgentRecord): Promise<void> {
@@ -195,8 +218,7 @@ export class SupabaseStore implements RegistryStore {
    * One call to `revoke_agent` (migration 0006), which stores the revocation, flips the
    * status and appends the ledger event inside a single Postgres transaction. Done as a
    * function rather than three PostgREST writes because PostgREST has no multi-statement
-   * transaction, and registration's four un-transacted writes are already a recorded
-   * trade-off this path should not repeat.
+   * transaction. `registerAgent` works the same way.
    */
   async revokeAgent(input: RevokeAgentInput): Promise<"revoked" | "already_revoked" | "not_found"> {
     const { data, error } = await this.client.rpc("revoke_agent", {

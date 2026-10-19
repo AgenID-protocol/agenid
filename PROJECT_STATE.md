@@ -20,10 +20,10 @@
 | **Production status** | **PRODUCTION** for registration, resolution, verification cards and badges |
 | **Deployment status** | Vercel, deployed from `main`, root directory `packages/web` |
 | **Last verified** | 2026-10-19, commit `b2dff44`, by `check:docs --live` (every documented endpoint claim and the OpenAPI path count against production) and direct SQL against the production registry |
-| **Test suite** | **1,471 passing** — core 99, api 89, cli 8, mcp-server 4, web 1,271. CI reports the authoritative count for the committed tree. |
+| **Test suite** | **1,519 passing** — core 99, api 105, cli 8, mcp-server 4, web 1,303. CI reports the authoritative count for the committed tree. |
 | **CI** | **Green on Node 20, 22 and 24.** Previously red on the Node 20 leg for several commits; root-caused and fixed in `a95928b`. A second job, `spec-sync`, fails the build if the §8 vector fixture or any of the five JSON Schemas drifts from `AgenID-protocol/spec`. |
 | **npm** | Nothing published. `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server` all 404 on the registry (rechecked 2026-10-19). |
-| **Production registry** | Supabase Postgres. 2026-10-19: 7 agents, 7 operator keys, 14 ledger events (two per registration, so no registration has lost its audit trail), 0 assertions, 0 directory listings; every agent `ACTIVE`. |
+| **Production registry** | Supabase Postgres. 2026-12-23: 8 agents, 8 operator keys, 16 ledger events (two per registration, so no registration has lost its audit trail), 0 assertions, 0 directory listings; every agent `ACTIVE`. |
 
 **The honest ceiling: `L1_REGISTERED` is the highest level this deployment can issue, and L1 is a self-declaration.** Every surface renders it amber, never emerald.
 
@@ -128,7 +128,7 @@ Full reference, verified live: [docs/api.md](docs/api.md).
 
 ## Current data model
 
-Supabase Postgres. Applied migrations (confirmed 2026-10-19 against production): `0001_registry_store`, `0003_rate_limit`, `0004_rate_limit_grants`, `0005_directory_listings`, `0006_revocations`. `0002_onboarding_tables` is deliberately unapplied. RLS is enabled on every table; the four registry tables have public-read policies and all writes go through the service role. The rate-limit and directory tables are described in their migrations.
+Supabase Postgres. Applied migrations (confirmed 2026-12-23 against production): `0001_registry_store`, `0003_rate_limit`, `0004_rate_limit_grants`, `0005_directory_listings`, `0006_revocations`, `0007_register_agent` (all four registration writes in one transaction). `0002_onboarding_tables` is deliberately unapplied. RLS is enabled on every table; the four registry tables have public-read policies and all writes go through the service role. The rate-limit and directory tables are described in their migrations.
 
 | Table | Key | Contents |
 |---|---|---|
@@ -195,6 +195,7 @@ Full treatment: [docs/trust-model.md](docs/trust-model.md) and [docs/threat-mode
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | **Atomic registration** — the agent, its operator key and both ledger events are written in one transaction by `register_agent` (migration `0007`), in both registration paths. Responses are unchanged |
 | 2026-10-19 | **Operator-signed agent revocation** — the first lifecycle transition this deployment writes. Only the agent's own operator key has standing; status, stored revocation and ledger event are written in one transaction; the envelope carries the signed object; every public surface that said "no revocation flow" now says what is and is not deployed. Propagation semantics proposed in `docs/revocation-propagation.md` |
 | 2026-10-19 | **Retell relay is same-origin only** — `/api/retell/agents` refuses cross-site and non-JSON requests before reading the body; a test asserts a refused request never reaches Retell. **Mirrored docs enforced** — `check:docs` fails if the site's onboarding guide or any partner brief drifts from `docs/`, or a package LICENSE from the root |
 | 2026-09-28 | Editorial homepage redesign (`b2dff44`, PR #2); BugLoop feedback widget (`acd99ad`, PR #1) |

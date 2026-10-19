@@ -117,12 +117,6 @@ export async function registerAgent(body: unknown): Promise<RegisterResult> {
   try {
     const store = getStore();
 
-    // A re-registration must not silently substitute a different key under a known key_id.
-    const existingKey = await store.getKey(keyDocument.key_id);
-    if (existingKey && JSON.stringify(existingKey) !== JSON.stringify(keyDocument)) {
-      return fail(409, "key_conflict", "a different key document is already published under this key_id");
-    }
-
     const record: AgentRecord = {
       agent_id: manifest.agent_id,
       manifest,
@@ -133,24 +127,30 @@ export async function registerAgent(body: unknown): Promise<RegisterResult> {
       updated_at: now,
     };
 
-    const created = await store.createAgent(record);
-    if (!created) return fail(409, "agent_exists", "agent_id is already registered");
-
-    await store.putKey(keyDocument);
-    await store.appendEvent({
-      event_id: `evt_${generateUlid()}`,
-      agent_id: record.agent_id,
-      type: "key.published",
-      occurred_at: now,
-      detail_ref: { key_id: keyDocument.key_id },
+    // One all-or-nothing write. The store also refuses a different key document under a
+    // key_id that is already published, so a re-registration cannot substitute a key.
+    const outcome = await store.registerAgent({
+      record,
+      keyDocument,
+      events: [
+        {
+          event_id: `evt_${generateUlid()}`,
+          agent_id: record.agent_id,
+          type: "key.published",
+          occurred_at: now,
+          detail_ref: { key_id: keyDocument.key_id },
+        },
+        {
+          event_id: `evt_${generateUlid()}`,
+          agent_id: record.agent_id,
+          type: "agent.registered",
+          occurred_at: now,
+          detail_ref: { manifest_digest: record.manifest_digest },
+        },
+      ],
     });
-    await store.appendEvent({
-      event_id: `evt_${generateUlid()}`,
-      agent_id: record.agent_id,
-      type: "agent.registered",
-      occurred_at: now,
-      detail_ref: { manifest_digest: record.manifest_digest },
-    });
+    if (outcome === "key_conflict") return fail(409, "key_conflict", "a different key document is already published under this key_id");
+    if (outcome === "agent_exists") return fail(409, "agent_exists", "agent_id is already registered");
 
     return { ok: true, record, keyDocument, manifest };
   } catch (e) {
