@@ -41,7 +41,28 @@ export interface LedgerEvent {
   detail_ref: Record<string, string>;
 }
 
+/**
+ * Everything one registration writes. The record, its key and its two ledger events
+ * are a single fact; storing some of them and not others would leave an agent that
+ * resolves without the ledger entry that says how it got there (queue #34).
+ */
+export interface RegisterAgentInput {
+  record: AgentRecord;
+  keyDocument: KeyDocument;
+  events: LedgerEvent[];
+}
+
+/**
+ * `key_conflict` is checked first, matching the order callers have always reported:
+ * a different key document already published under this key_id. `agent_exists` is the
+ * spec §2 uniqueness check. Neither writes anything.
+ */
+export type RegisterAgentResult = "registered" | "agent_exists" | "key_conflict";
+
 export interface RegistryStore {
+  /** All-or-nothing registration. Implementations must not leave a partial write behind. */
+  registerAgent(input: RegisterAgentInput): Promise<RegisterAgentResult>;
+
   getAgent(agentId: string): Promise<AgentRecord | null>;
   putAgent(record: AgentRecord): Promise<void>;
   /** Atomic create: resolves false if the agent_id already exists (spec §2 uniqueness check). */
@@ -91,6 +112,17 @@ export class MemoryStore implements RegistryStore {
 
   async getAgent(agentId: string) {
     return this.agents.get(agentId) ?? null;
+  }
+  async registerAgent({ record, keyDocument, events }: RegisterAgentInput): Promise<RegisterAgentResult> {
+    // Synchronous from the first check to the last write, so no other call can
+    // interleave: the in-memory equivalent of the transaction in register_agent().
+    const existingKey = this.keys.get(keyDocument.key_id);
+    if (existingKey && JSON.stringify(existingKey) !== JSON.stringify(keyDocument)) return "key_conflict";
+    if (this.agents.has(record.agent_id)) return "agent_exists";
+    this.agents.set(record.agent_id, record);
+    if (!existingKey) this.keys.set(keyDocument.key_id, keyDocument);
+    this.events.push(...events);
+    return "registered";
   }
   async putAgent(record: AgentRecord) {
     this.agents.set(record.agent_id, record);

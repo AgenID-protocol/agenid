@@ -94,14 +94,13 @@ Same shape as A1. Each key has its own ULID, its own lifecycle fields, and
 `GET /v1/keys/<ulid>` serves it. There is no endpoint that retires a key and
 publishes its successor.
 
-### GAP-A3 — Registration writes four rows with no transaction. *(Severity: low, accepted)*
+### GAP-A3 — Registration wrote four rows with no transaction. *(Severity: low)* — **CLOSED 2026-12-23**
 
-`agents`, `keys` and two `events` rows are separate statements. A mid-sequence
-failure leaves an agent without its ledger events. Already documented in
-`docs/architecture.md` as an accepted trade: it degrades the audit trail, not
-verifiability, because the envelope is reconstructed from the agent and key rows
-alone. It stops being acceptable the moment the ledger becomes load-bearing for
-authorization decisions — which §D below proposes.
+`agents`, `keys` and two `events` rows used to be separate statements, so a
+mid-sequence failure could leave an agent without its key or ledger events. All
+four now go through one Postgres function, `register_agent` (migration `0007`),
+in a single transaction. Production was checked before the change: 8 of 8 agents
+had their key and both events, so no record needed repair.
 
 ---
 
@@ -221,7 +220,7 @@ Replay is bounded only by the validity window inside the signed object
 unlimited number of times, by anyone holding a copy.
 
 There is no nonce, no `jti`, and no server-side record of consumed proofs. For
-registration this is largely harmless — `createAgent` is an atomic create and a
+registration this is largely harmless — registration is one transactional write and a
 replay collides on the primary key. For anything that authorizes an **action**, as
 §D proposes, it is not harmless at all, and replay protection must be designed in
 rather than added afterwards.
