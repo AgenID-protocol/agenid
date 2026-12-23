@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { generateKeyPair, signAgentFleet, hexEncode, type ClientKeyPair, type AgentBinding } from "@/lib/client-crypto";
+import { buildKeyFile, downloadKeyFile } from "@/lib/key-file";
+import { generateKeyPair, signAgentFleet, PROOF_VALIDITY_DAYS, type ClientKeyPair, type AgentBinding } from "@/lib/client-crypto";
 import { verificationRecord } from "@/lib/domain-connect";
 
 // ---------------------------------------------------------------------------
@@ -527,6 +528,34 @@ export default function RetellOnboardingWizard() {
                       ))}
                     </div>
                   </div>
+
+                  {/* The private key exists only in this tab. Without these files no one can
+                      renew an agent's proof when it expires, or revoke the agent. */}
+                  {keyPair && bindings && (
+                    <div className="space-y-2">
+                      <div className="text-sm font-medium text-paper-dim">Save your key files now</div>
+                      <p className="text-xs text-muted">
+                        Each file holds the private key for one agent. You need it to renew that agent&rsquo;s proof, which
+                        expires in {PROOF_VALIDITY_DAYS} days, or to revoke it. AgenID never received the key and cannot
+                        reset it.
+                      </p>
+                      <div className="max-h-48 overflow-y-auto space-y-1 bg-ink p-3 rounded-lg border border-line text-xs">
+                        {bindings.map((b) => (
+                          <div key={b.agentId} className="flex items-center justify-between gap-3 py-2 border-b border-line last:border-0">
+                            <span className="text-paper">{b.agentName}</span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              aria-label={`Download key file for ${b.agentName}`}
+                              onClick={() => downloadKeyFile(b.agentId, buildKeyFile(keyPair, b.agentId, b.keyDocument))}
+                            >
+                              Download key file
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Crypto details */}
                   <div className="bg-ink border border-line rounded-lg p-4 space-y-2 text-xs font-mono">

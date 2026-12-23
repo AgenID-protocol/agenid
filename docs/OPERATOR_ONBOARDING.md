@@ -42,7 +42,7 @@ const manifest = {
 
 const proof = signManifestProof(manifest, { privateKey: operatorKey.privateKey, document: keyDocument }, {
   createdAt: new Date().toISOString(),
-  expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), // proofs expire — plan to re-sign
+  expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), // proofs expire; renew at /renew
 });
 ```
 

@@ -349,7 +349,7 @@ export const GLOSSARY_A: readonly GlossaryTerm[] = [
       },
       {
         q: "What happens when a proof expires?",
-        a: "Verification fails outside the `created_at` to `expires_at` window. Re-attestation issues a new proof rather than changing the old one.",
+        a: "Verification fails outside the `created_at` to `expires_at` window. Re-attestation issues a new proof rather than changing the old one. The operator can sign one at [/renew](/renew) with their key file, before or after the expiry date.",
       },
       {
         q: "Can I check a proof myself?",

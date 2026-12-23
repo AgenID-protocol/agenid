@@ -26,6 +26,7 @@ Read [PROJECT_STATE.md](PROJECT_STATE.md) for the authoritative, dated breakdown
 | Browser issuance → `L1_REGISTERED`, durable registry, resolution, badges | **Production** — verified live on `www.agenid.com` against Supabase |
 | Two-path key discovery — `GET /v1/keys/<key-ulid>` plus the operator's `.well-known` copy | **Production** — both paths resolvable |
 | Agent revocation — operator-signed, permanent, carried in the envelope | **Production** — `POST /api/v1/agents/{agenid}/revocation` and `/revoke`; key rotation and key revocation are **not deployed** |
+| Proof renewal — operator-signed, same manifest and key | **Implemented** — `POST /api/v1/agents/{agenid}/proof` and `/renew`; requires migration `0008` |
 | Operator CLI (`@agenid/cli`), MCP server (`@agenid/mcp-server`) | **Implemented**, not published to npm |
 | Assertion issuance (`L2`–`L4`) | **Not deployed** — blocked on the root authority key ceremony |
 | `L5` | **Reserved by the spec. Not issuable.** |
