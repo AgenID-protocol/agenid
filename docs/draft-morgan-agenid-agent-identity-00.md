@@ -1527,10 +1527,10 @@ of this draft:
 * Registration is unauthenticated and rate limited.
 
 Custody of the future root authority key has been decided by the
-implementer (a cloud HSM-backed key-management service that offers
-Ed25519 in PureEdDSA mode only), with automatic rotation disabled
-because rotation would orphan the published pin. The key ceremony has
-not taken place.
+implementer (a cloud key-management service, with a key policy that
+permits signing in PureEdDSA mode only). The key is not to be rotated
+in place, because rotation would orphan the published pin. The key
+ceremony has not taken place.
 
 # Acknowledgments
 {:numbered="false"}
