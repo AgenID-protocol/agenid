@@ -221,6 +221,14 @@ r.status === 409 && (await r.json()).error === "proof_not_newer"
   ? ok("3x. the earlier proof cannot be replayed over the renewed one")
   : fail(`3x. replay: ${r.status}`);
 
+// --- The identity a Retell custom function reads out.
+r = await fetch(`${W}/api/retell/identity/${agentId}?retell_agent_id=agent_1`);
+j = await r.json();
+r.status === 200 && r.headers.get("access-control-allow-origin") === "*" && j.level === "L1_REGISTERED" && j.verified === false &&
+/not been independently verified/.test(j.statement) && j.retell_agent_match === "not_declared"
+  ? ok("3y. the Retell identity endpoint describes L1 as the operator's own statement")
+  : fail(`3y. retell identity: ${r.status} ${JSON.stringify(j).slice(0, 200)}`);
+
 // --- Revocation through the web route, forwarded to the HTTP registry. Runs last: it is permanent.
 const revocation = signRevocation(
   { $schema: REVOCATION_SCHEMA_ID, revocation_id: generateRevocationId(), revokes: agentId, revokes_type: "agent", reason: "agent_retired", revoked_at: NOW, key_id: opDoc.key_id },

@@ -72,26 +72,87 @@ export function ListInDirectory({ agentId, keyId, keyPair }: { agentId: string; 
   );
 }
 
-export type KeyFile = { agent_id: string; key_id: string; private_key_hex: string };
+export type KeyFile = { agent_id: string; key_id: string; private_key_hex: string; label?: string };
 
-/** Shared with the revocation form, so both read the key file /issue offers identically. */
-export function parseKeyFile(text: string): KeyFile | string {
+/**
+ * Reads both key files the site hands out: one agent (/issue), or a Retell fleet, which is
+ * one private key with an `agents` list. Returns one entry per agent, or what is wrong.
+ */
+export function parseKeyFile(text: string): KeyFile[] | string {
   try {
-    const o = JSON.parse(text) as Record<string, unknown>;
-    if (typeof o.agent_id !== "string" || typeof o.key_id !== "string" || typeof o.private_key_hex !== "string") {
+    const o = JSON.parse(text) as Record<string, unknown> | null;
+    const key = o?.private_key_hex;
+    const entries = Array.isArray(o?.agents) ? (o.agents as Array<Record<string, unknown> | null>) : [o];
+    if (
+      typeof key !== "string" ||
+      entries.length === 0 ||
+      !entries.every((e) => typeof e?.agent_id === "string" && typeof e.key_id === "string")
+    ) {
       return "That file is not an AgenID key file (agent_id, key_id and private_key_hex are required).";
     }
-    if (!/^[0-9a-f]{64}$/i.test(o.private_key_hex)) return "private_key_hex must be 64 hex characters.";
-    return { agent_id: o.agent_id, key_id: o.key_id, private_key_hex: o.private_key_hex };
+    if (!/^[0-9a-f]{64}$/i.test(key)) return "private_key_hex must be 64 hex characters.";
+    return entries.map((e) => ({
+      agent_id: e!.agent_id as string,
+      key_id: e!.key_id as string,
+      private_key_hex: key,
+      ...(typeof e!.agent_name === "string" ? { label: e!.agent_name } : {}),
+    }));
   } catch {
     return "That file is not valid JSON.";
   }
 }
 
+/** Key file input shared with the revocation form. A fleet file adds a choice of agent, never pre-selected. */
+export function KeyFileInput({ id, disabled, onFile }: { id: string; disabled?: boolean; onFile: (file: KeyFile | null) => void }) {
+  const [entries, setEntries] = useState<KeyFile[]>([]);
+  const [chosen, setChosen] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  function choose(agentId: string, from: KeyFile[]) {
+    setChosen(agentId);
+    onFile(from.find((e) => e.agent_id === agentId) ?? null);
+  }
+
+  return (
+    <>
+      <input
+        id={id}
+        disabled={disabled}
+        type="file"
+        accept="application/json,.json"
+        className="field mt-2 w-full"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          const parsed = f ? parseKeyFile(await f.text()) : [];
+          const list = typeof parsed === "string" ? [] : parsed;
+          setError(typeof parsed === "string" ? parsed : null);
+          setEntries(list);
+          choose(list.length === 1 ? list[0]!.agent_id : "", list);
+        }}
+      />
+      {error && (
+        <p className="mt-2 text-sm text-muted" role="alert">
+          {error}
+        </p>
+      )}
+      {entries.length > 1 && (
+        <select aria-label="Agent" disabled={disabled} className="field mt-2 w-full" value={chosen} onChange={(e) => choose(e.target.value, entries)}>
+          <option value="">Choose an agent</option>
+          {entries.map((k) => (
+            <option key={k.agent_id} value={k.agent_id}>
+              {k.label ? `${k.label} (${k.agent_id})` : k.agent_id}
+            </option>
+          ))}
+        </select>
+      )}
+      {chosen && <p className="mt-2 break-all font-mono text-xs text-paper-dim">{chosen}</p>}
+    </>
+  );
+}
+
 /** On /agents: list or delist an agent later, from the key file /issue offered for download. */
 export function DirectoryKeyFileForm() {
   const [file, setFile] = useState<KeyFile | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
 
   async function act(listed: boolean) {
@@ -117,31 +178,13 @@ export function DirectoryKeyFileForm() {
       <label className="mt-4 block text-xs font-medium uppercase tracking-[0.08em] text-muted" htmlFor="agenid-key-file">
         Key file
       </label>
-      <input
+      <KeyFileInput
         id="agenid-key-file"
-        type="file"
-        accept="application/json,.json"
-        className="field mt-2 w-full"
-        onChange={async (e) => {
+        onFile={(f) => {
           setState({ kind: "idle" });
-          const f = e.target.files?.[0];
-          if (!f) return setFile(null);
-          const parsed = parseKeyFile(await f.text());
-          if (typeof parsed === "string") {
-            setFile(null);
-            setFileError(parsed);
-          } else {
-            setFile(parsed);
-            setFileError(null);
-          }
+          setFile(f);
         }}
       />
-      {fileError && (
-        <p className="mt-2 text-sm text-muted" role="alert">
-          {fileError}
-        </p>
-      )}
-      {file && <p className="mt-2 break-all font-mono text-xs text-paper-dim">{file.agent_id}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn btn-ghost" disabled={!file || state.kind === "busy"} onClick={() => act(true)}>
           List this agent

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { parseKeyFile, type KeyFile } from "@/components/DirectoryConsent";
+import { KeyFileInput, type KeyFile } from "@/components/DirectoryConsent";
 import {
   keyPairFromPrivateHex,
   signAgentRevocation,
@@ -55,7 +55,6 @@ async function submit(keyPair: ClientKeyPair, file: KeyFile, reason: ClientRevoc
 
 export function RevokeAgentForm() {
   const [file, setFile] = useState<KeyFile | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [reason, setReason] = useState<ClientRevocationReason | "">("");
   const [typed, setTyped] = useState("");
   const [understood, setUnderstood] = useState(false);
@@ -101,32 +100,14 @@ export function RevokeAgentForm() {
       <label className="block text-xs font-medium uppercase tracking-[0.08em] text-muted" htmlFor="revoke-key-file">
         1. Key file
       </label>
-      <input
+      <KeyFileInput
         id="revoke-key-file"
-        type="file"
-        accept="application/json,.json"
-        className="field mt-2 w-full"
-        onChange={async (e) => {
+        onFile={(f) => {
           setState({ kind: "idle" });
           setTyped("");
-          const f = e.target.files?.[0];
-          if (!f) return setFile(null);
-          const parsed = parseKeyFile(await f.text());
-          if (typeof parsed === "string") {
-            setFile(null);
-            setFileError(parsed);
-          } else {
-            setFile(parsed);
-            setFileError(null);
-          }
+          setFile(f);
         }}
       />
-      {fileError && (
-        <p className="mt-2 text-sm text-muted" role="alert">
-          {fileError}
-        </p>
-      )}
-      {file && <p className="mt-2 break-all font-mono text-xs text-paper-dim">{file.agent_id}</p>}
 
       <label className="mt-6 block text-xs font-medium uppercase tracking-[0.08em] text-muted" htmlFor="revoke-reason">
         2. Reason

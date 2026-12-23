@@ -270,12 +270,16 @@ export interface AgentBinding {
  */
 export async function signAgentFleet(
   keyPair: ClientKeyPair,
-  agents: Array<{ agent_id: string; agent_name: string }>,
+  agents: Array<{ agent_id: string; agent_name: string; channel?: "voice" | "chat"; description?: string }>,
   input: ManifestInput,
 ): Promise<AgentBinding[]> {
   const results: AgentBinding[] = [];
   for (const agent of agents) {
-    const signed = await signAgent(keyPair, agent.agent_name || "Unnamed Retell Agent", input);
+    const signed = await signAgent(keyPair, agent.agent_name || "Unnamed Retell Agent", {
+      ...input,
+      ...(agent.channel ? { channels: [agent.channel] } : {}),
+      ...(agent.description ? { description: agent.description } : {}),
+    });
     results.push({
       retellAgentId: agent.agent_id,
       agentName: agent.agent_name,

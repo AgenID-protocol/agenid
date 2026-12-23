@@ -202,10 +202,10 @@ export const VOICE_HUB: ContentPage = {
       heading: "How operators attach an AgenID to voice agents",
       body: [
         "An operator registers each agent at [/issue](/issue), where the signing key is generated in the browser and never sent to AgenID, or with the command-line tool described in the [onboarding guide](/docs/onboarding). The result is a permanent identifier that stays the same if the agent later moves to a different voice platform.",
-        "For the major voice platforms, AgenID publishes integration patterns describing how an operator could carry the identifier alongside an agent built there. Each is a pattern, not a package: no adapter package exists for any of them, and none is an installable integration.",
+        "For Retell, AgenID hosts a registration flow and an identity check the agent can call. It is in development and has not yet been run against a live Retell workspace. For the other major voice platforms, AgenID publishes integration patterns describing how an operator could carry the identifier alongside an agent built there. None of these is a package: no adapter package exists for any platform.",
       ],
       bullets: [
-        "[Retell AI integration](/docs/partners/retell-ai-integration): pattern, not a package.",
+        "[Retell AI integration](/docs/partners/retell-ai-integration): hosted on agenid.com and in development, not a package.",
         "[Vapi integration](/docs/partners/vapi-integration): pattern, not a package.",
         "[Bland AI integration](/docs/partners/bland-ai-integration): pattern, not a package.",
         "[ElevenLabs integration](/docs/partners/elevenlabs-integration): pattern, not a package.",
@@ -256,7 +256,7 @@ export const VOICE_HUB: ContentPage = {
     },
     {
       q: "Is there a Retell, Vapi, Bland or ElevenLabs plugin for AgenID?",
-      a: "No. The partner documents are integration patterns, not packages. No adapter package exists for any platform.",
+      a: "There is nothing to install for any of them. For Retell, AgenID hosts an integration, in development, that uses Retell's own custom functions. For Vapi, Bland and ElevenLabs, the partner documents are integration patterns, not packages.",
     },
     {
       q: "Can a verified caller ID replace an AgenID?",

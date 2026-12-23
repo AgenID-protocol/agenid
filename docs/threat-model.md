@@ -33,7 +33,7 @@ Deliberately **not** assets: user accounts (none exist), payment data (none), PI
 
 ## Attack surfaces
 
-Public and unauthenticated: `POST /api/v1/agents`, `/api/retell/bind`, `/api/retell/declare`, `/api/retell/agents`, `/api/v1/verify`, `/api/verify-dns`, `/api/domain/status`, `/api/resolve/{agenid}`, `/a/{agenid}`, `/v1/keys/{key-ulid}` and its query form, both badges, `/api/v1/openapi.json`. This list is now the same list the OpenAPI document publishes, enforced in both directions by `packages/web/test/dns-surface.test.ts` — an endpoint missing from the contract is an endpoint a reviewer concludes does not exist. Eight of these send `access-control-allow-origin: *` on their responses and are cross-origin callable from any browser — verified live, and listed in [api.md](api.md#cors). The DNS routes and `/api/retell/agents` are same-origin only.
+Public and unauthenticated: `POST /api/v1/agents`, `/api/retell/bind`, `/api/retell/declare`, `/api/retell/agents`, `/api/v1/verify`, `/api/verify-dns`, `/api/domain/status`, `/api/resolve/{agenid}`, `/api/retell/identity/{agenid}`, `/a/{agenid}`, `/v1/keys/{key-ulid}` and its query form, both badges, `/api/v1/openapi.json`. This list is now the same list the OpenAPI document publishes, enforced in both directions by `packages/web/test/dns-surface.test.ts` — an endpoint missing from the contract is an endpoint a reviewer concludes does not exist. Nine of these send `access-control-allow-origin: *` on their responses and are cross-origin callable from any browser — verified live, and listed in [api.md](api.md#cors). The DNS routes and `/api/retell/agents` are same-origin only.
 
 Also in scope: the browser signer (`lib/client-crypto.ts`), the Supabase service-role credential in the Vercel environment, the CI pipeline and repository, the `agenid.com` DNS zone, and the eight partner integration briefs as documentation that could mislead.
 
@@ -154,7 +154,8 @@ Ranked. Nothing material is omitted.
 7. **Only an operator can change an agent's record** — revocation (permanent) and proof renewal (same key, same manifest, strictly later `created_at`). A stolen operator key can do both until the operator revokes; no other status transition is written.
 8. **The OpenAPI document covers 4 of 13 deployed routes**, understating the public attack surface to anyone auditing from the spec.
 9. **No `security@` mailbox exists** — the `agenid.com` zone publishes no MX records, so a conventional reporting address would silently drop mail. Private vulnerability reporting is the channel instead; it is enabled and verified on all three public repositories, including this one since it was made public on 2026-09-23.
-10. **`/onboarding/retell` has never been rendered in a browser** — exercised only over HTTP and by grepping the shipped bundle.
+10. **`/onboarding/retell` has never been run against a live Retell workspace** — driven in a browser only with Retell's documented response shape standing in.
+11. **A Retell agent's spoken identity is not proof of who is speaking.** `GET /api/retell/identity/{agenid}` is public, so any agent can be configured to read out any registered identity. A backend detects this by comparing `call.agent_id` from a signature-verified Retell webhook with the Retell agent ID in the signed manifest (`?retell_agent_id=`). A caller on the phone cannot.
 
 ## Residual risk
 

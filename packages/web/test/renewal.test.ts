@@ -12,6 +12,7 @@ import { verifyManifestProof, MANIFEST_PROOF_SCHEMA_ID } from "@agenid/core";
 import {
   checkRenewable,
   generateKeyPair,
+  hexEncode,
   keyPairFromPrivateHex,
   signAgent,
   signAgentFleet,
@@ -21,6 +22,7 @@ import {
   type RenewableRecord,
 } from "../lib/client-crypto";
 import { buildKeyFile } from "../lib/key-file";
+import { fleetKeyFile } from "../lib/retell-fleet";
 import { parseKeyFile } from "../components/DirectoryConsent";
 import { __resetMemoryLimiter } from "../lib/rate-limit";
 import { presentEnvelopeTrust } from "../lib/trust-presentation";
@@ -165,11 +167,16 @@ describe("key files", () => {
   it("every agent in a Retell fleet gets a file that /renew can read and sign with", async () => {
     const keyPair = generateKeyPair();
     const fleet = await signAgentFleet(keyPair, [{ agent_id: "r1", agent_name: "One" }, { agent_id: "r2", agent_name: "Two" }], INPUT);
-    for (const b of fleet) {
-      const parsed = parseKeyFile(buildKeyFile(keyPair, b.agentId, b.keyDocument));
-      if (typeof parsed === "string") throw new Error(parsed);
+    const entries = parseKeyFile(fleetKeyFile(keyPair, hexEncode(keyPair.privateKey), fleet));
+    if (typeof entries === "string") throw new Error(entries);
+    for (const [i, b] of fleet.entries()) {
+      const parsed = entries[i]!;
       expect(parsed.agent_id).toBe(b.agentId);
       expect(parsed.key_id).toBe(b.keyDocument.key_id);
+      // The single-agent file /issue hands out reads the same way.
+      expect(parseKeyFile(buildKeyFile(keyPair, b.agentId, b.keyDocument))).toEqual([
+        { agent_id: parsed.agent_id, key_id: parsed.key_id, private_key_hex: parsed.private_key_hex },
+      ]);
       const rec = { agent_id: b.agentId, status: "ACTIVE", manifest: b.manifest, proof: b.proof };
       expect(await checkRenewable(keyPairFromPrivateHex(parsed.private_key_hex), parsed.agent_id, parsed.key_id, rec)).toBeNull();
     }

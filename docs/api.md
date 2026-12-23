@@ -51,9 +51,9 @@ Three properties worth stating because they are the ones that usually go wrong:
 
 ## CORS
 
-**Verified by live request.** These twelve send `access-control-allow-origin: *` on their responses and are intended to be callable cross-origin from a browser, a CI job, or an agent runtime:
+**Verified by live request**, except `GET /api/retell/identity/{agenid}` and `POST /api/v1/agents/{agenid}/proof`, which are covered by tests only. These fourteen send `access-control-allow-origin: *` on their responses and are intended to be callable cross-origin from a browser, a CI job, or an agent runtime:
 
-`POST /api/v1/agents` · `POST /api/v1/verify` · `POST /api/retell/declare` · `POST /api/retell/bind` · `GET /api/v1/openapi.json` · `GET /api/resolve/{agenid}` · `GET /badge/{agenid}/shield.svg` · `GET /badge.js` · `GET /v1/keys/{key_ulid}` · `GET /api/v1/directory` · `POST /api/v1/directory` · `POST /api/v1/agents/{agenid}/proof` · `POST /api/v1/agents/{agenid}/revocation`
+`POST /api/v1/agents` · `POST /api/v1/verify` · `POST /api/retell/declare` · `POST /api/retell/bind` · `GET /api/v1/openapi.json` · `GET /api/resolve/{agenid}` · `GET /badge/{agenid}/shield.svg` · `GET /badge.js` · `GET /v1/keys/{key_ulid}` · `GET /api/v1/directory` · `POST /api/v1/directory` · `POST /api/v1/agents/{agenid}/proof` · `POST /api/v1/agents/{agenid}/revocation` · `GET /api/retell/identity/{agenid}`
 
 The DNS routes and `/api/retell/agents` do **not** send it, and are same-origin only.
 
@@ -74,7 +74,8 @@ The DNS routes and `/api/retell/agents` do **not** send it, and are same-origin 
 | POST | `/api/domain/status` | **Production** — provider detection, record state and key-discovery state in one read |
 | POST | `/api/retell/declare` | **Production** |
 | POST | `/api/retell/bind` | **Production** |
-| POST | `/api/retell/agents` | **Production** |
+| POST | `/api/retell/agents` | **Development** — moved to Retell's `/v2/list-agents`; not yet run against a live workspace |
+| GET | `/api/retell/identity/{agenid}` | **Development** — not yet called by a live Retell agent |
 | GET | `/v1/keys/{key_ulid}` | **Production** |
 | GET | `/v1/keys?key_id={percent-encoded logical id}` | **Production** — returns the identical document |
 | GET | `/api/v1/directory` | **Production** — opt-in listed agents only |
@@ -274,7 +275,11 @@ Errors: `invalid_domain`, `invalid_token`, `invalid_json`, `dns_error`.
 
 `POST /api/retell/bind` is a batch registration. It delegates every agent to the same `registerAgent` implementation `/api/v1/agents` uses — a test forbids it from verifying, storing, or applying a clock policy of its own — writes both ledger events per agent, and fails the whole batch rather than reporting partial success. It returns byte-identical validation errors to `/api/v1/agents`, plus batch context.
 
-`POST /api/retell/agents` proxies one read-only call to Retell using a caller-supplied API key. The key is used once and never stored. It is unauthenticated, rate limited at the relay bound, and **same-origin only**: a request is refused with `403 cross_origin_refused` unless `Sec-Fetch-Site` is `same-origin` (or, without that header, `Origin` matches the site), and with `415 unsupported_media_type` unless the body is `application/json`. Both checks run before the body is read, so a refused request's key is never forwarded. These headers stop a third-party page from driving a visitor's browser at the relay; they are not authentication, since a non-browser client can set them. Errors: `cross_origin_refused` (403), `unsupported_media_type` (415), `invalid_json` / `missing_api_key` (400), `retell_unauthorized` (401), `upstream_unreachable` / `retell_error` / `retell_bad_response` (502).
+`POST /api/retell/agents` proxies one read-only call to Retell (`POST /v2/list-agents`; Retell's docs retire `GET /list-agents` as of 2026-07-31) using a caller-supplied API key. It returns `count`, `has_more` and `agents[]` with `agent_id`, `agent_name` and `channel`. A response that is not in Retell's documented shape is `502 retell_bad_response`, never an empty list. The key is used once and never stored. It is unauthenticated, rate limited at the relay bound, and **same-origin only**: a request is refused with `403 cross_origin_refused` unless `Sec-Fetch-Site` is `same-origin` (or, without that header, `Origin` matches the site), and with `415 unsupported_media_type` unless the body is `application/json`. Both checks run before the body is read, so a refused request's key is never forwarded. These headers stop a third-party page from driving a visitor's browser at the relay; they are not authentication, since a non-browser client can set them. Errors: `cross_origin_refused` (403), `unsupported_media_type` (415), `invalid_json` / `missing_api_key` (400), `retell_unauthorized` (401), `upstream_unreachable` / `retell_error` / `retell_bad_response` (502).
+
+`GET /api/retell/identity/{agenid}` returns what an agent may say about its own identity: `agent_id`, `status`, `level`, `verified`, `name`, `operator`, `operator_domain`, `card_url` and a `statement` written to be spoken. It is meant to be the URL of a [Retell custom function](partners/retell-ai-integration.md). The trust decision is the one the Verification Card makes, so an L1 record is always described as the operator's own statement. It is GET-only so that Retell never sends the call object, which includes the transcript. It has no rate limit, like `/api/resolve/{agenid}`, because every Retell customer's calls arrive from one Retell address.
+
+With `?retell_agent_id=<id>` it adds `retell_agent_match`: `match`, `mismatch` or `not_declared`, comparing the id with the one in the signed manifest. Only an id taken from a webhook whose Retell signature you verified means anything here. Errors: `400 invalid_agent_id`, `400 invalid_retell_agent_id`, `404 agent_not_found`, `503 registry_unavailable`.
 
 ---
 
@@ -447,7 +452,7 @@ There are **three distinct error namespaces** in this system. Conflating them is
 
 Shape: `{ "error": "<code>", "message": "…" }`, sometimes with `issues` (zod) or `agent_id`.
 
-`agent_not_found` · `agent_exists` · `agent_revoked` · `key_conflict` · `proof_not_newer` · `proof_changed` · `invalid_agent_id` · `invalid_agents` · `invalid_body` · `invalid_json` · `invalid_manifest` · `invalid_proof` · `invalid_key_document` · `invalid_public_key` · `invalid_signature` · `invalid_domain` · `invalid_token` · `invalid_provider` · `incomplete_agent` · `missing_api_key` · `schema_validation_failed` · `unrecognized_keys` · `verification_failed` · `registry_unavailable` · `dns_error` · `dns_write_failed` · `provider_error` · `upstream_unreachable` · `retell_error` · `retell_unauthorized` · `retell_bad_response`
+`agent_not_found` · `agent_exists` · `agent_revoked` · `key_conflict` · `proof_not_newer` · `proof_changed` · `invalid_agent_id` · `invalid_agents` · `invalid_body` · `invalid_json` · `invalid_manifest` · `invalid_proof` · `invalid_key_document` · `invalid_public_key` · `invalid_signature` · `invalid_domain` · `invalid_token` · `invalid_provider` · `incomplete_agent` · `missing_api_key` · `schema_validation_failed` · `unrecognized_keys` · `verification_failed` · `registry_unavailable` · `dns_error` · `dns_write_failed` · `provider_error` · `upstream_unreachable` · `retell_error` · `retell_unauthorized` · `retell_bad_response` · `invalid_retell_agent_id`
 
 ### 2. Verification outcome codes — `VerifyResult` from `@agenid/core`
 
@@ -473,7 +478,7 @@ The envelope carries its own `agenid_envelope_version: "1.0"`.
 
 ## OpenAPI
 
-[`/api/v1/openapi.json`](https://www.agenid.com/api/v1/openapi.json) — **OpenAPI 3.0.3** (not 3.1). Verified live: it documents **all 18 deployed paths** — `/api/v1/agents`, `/api/v1/agents/{agenid}/proof`, `/api/v1/agents/{agenid}/revocation`, `/api/v1/directory`, `/api/resolve/{agenid}`, `/a/{agenid}`, `/api/v1/verify`, `/api/v1/openapi.json`, `/badge/{agenid}/shield.svg`, `/badge.js`, `/blog/feed.xml`, `/v1/keys/{key_ulid}`, `/v1/keys`, `/api/verify-dns`, `/api/domain/status`, `/api/retell/declare`, `/api/retell/bind`, `/api/retell/agents` — eight component schemas (`RegisterRequest`, `RegisterResponse`, `VerifyRequest`, `VerifyResponse`, `ResolutionEnvelope`, `DomainControlResult`, `DomainStatus`, `Error`), and one server (`https://www.agenid.com`). Its request and response shapes match the implementation and this document.
+[`/api/v1/openapi.json`](https://www.agenid.com/api/v1/openapi.json) — **OpenAPI 3.0.3** (not 3.1). It documents **all 19 paths** — `/api/v1/agents`, `/api/v1/agents/{agenid}/proof`, `/api/v1/agents/{agenid}/revocation`, `/api/v1/directory`, `/api/resolve/{agenid}`, `/a/{agenid}`, `/api/v1/verify`, `/api/v1/openapi.json`, `/badge/{agenid}/shield.svg`, `/badge.js`, `/blog/feed.xml`, `/v1/keys/{key_ulid}`, `/v1/keys`, `/api/verify-dns`, `/api/domain/status`, `/api/retell/declare`, `/api/retell/bind`, `/api/retell/agents`, `/api/retell/identity/{agenid}` — eight component schemas (`RegisterRequest`, `RegisterResponse`, `VerifyRequest`, `VerifyResponse`, `ResolutionEnvelope`, `DomainControlResult`, `DomainStatus`, `Error`), and one server (`https://www.agenid.com`). Its request and response shapes match the implementation and this document.
 
 Coverage is enforced in both directions by `packages/web/test/dns-surface.test.ts` — a route handler with no documented path fails the suite, and so does a documented path with no handler — and `scripts/check-docs.mjs` re-asserts it against the live document.
 

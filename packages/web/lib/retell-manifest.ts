@@ -12,7 +12,7 @@
  */
 import { Manifest, generateAgentId } from "@agenid/core";
 
-/** The subset of a Retell `list-agents` record this module relies on. */
+/** The subset of a Retell agent record this module relies on. */
 export interface RetellAgentRecord {
   agent_id?: unknown;
   agent_name?: unknown;
@@ -86,14 +86,30 @@ export function buildRetellManifest(
   return { agentId, manifest };
 }
 
-/** Normalize Retell's list-agents response, which has shipped as both shapes. */
-export function normalizeRetellList(payload: unknown): RetellAgentRecord[] {
-  if (Array.isArray(payload)) return payload as RetellAgentRecord[];
-  if (payload && typeof payload === "object") {
-    const obj = payload as Record<string, unknown>;
-    for (const key of ["agents", "data", "results"]) {
-      if (Array.isArray(obj[key])) return obj[key] as RetellAgentRecord[];
-    }
-  }
-  return [];
+export interface RetellAgentListing {
+  agent_id: string;
+  agent_name: string | null;
+  channel: "voice" | "chat";
+}
+
+/**
+ * Read a `POST /v2/list-agents` page. Returns null for any other shape, never an empty
+ * list: Retell retired the previous endpoint on 2026-07-31, and "no agents found" is the
+ * wrong thing to tell an operator when it is the API that changed.
+ */
+export function parseRetellAgentPage(payload: unknown): { agents: RetellAgentListing[]; hasMore: boolean } | null {
+  const page = payload as { items?: unknown; has_more?: unknown } | null;
+  if (!page || typeof page !== "object" || !Array.isArray(page.items)) return null;
+  const agents = (page.items as Array<Record<string, unknown> | null>).flatMap((a): RetellAgentListing[] =>
+    a && typeof a.agent_id === "string"
+      ? [
+          {
+            agent_id: a.agent_id,
+            agent_name: typeof a.agent_name === "string" && a.agent_name.trim() ? a.agent_name.trim() : null,
+            channel: a.channel === "chat" ? "chat" : "voice",
+          },
+        ]
+      : [],
+  );
+  return { agents, hasMore: page.has_more === true };
 }

@@ -5,7 +5,7 @@ import {
   generateKeyPair, generateAgentId, generateKeyId, makeKeyDocument,
   signManifestProof, verifyManifestProof,
 } from "@agenid/core";
-import { buildRetellManifest, normalizeRetellList } from "../lib/retell-manifest";
+import { buildRetellManifest } from "../lib/retell-manifest";
 
 const ATT = {
   operator: "AI Venture Holdings LLC",
@@ -14,20 +14,6 @@ const ATT = {
   humanEscalation: false,
   purposeSummary: "Inbound scheduling for a dental practice.",
 };
-
-describe("normalizeRetellList", () => {
-  it("accepts a bare array", () => {
-    expect(normalizeRetellList([{ agent_id: "a" }])).toHaveLength(1);
-  });
-  it("accepts the object-wrapped shapes that broke the original stub", () => {
-    expect(normalizeRetellList({ agents: [{ agent_id: "a" }] })).toHaveLength(1);
-    expect(normalizeRetellList({ data: [{ agent_id: "a" }] })).toHaveLength(1);
-  });
-  it("returns [] rather than throwing on junk", () => {
-    expect(normalizeRetellList(null)).toEqual([]);
-    expect(normalizeRetellList("nope")).toEqual([]);
-  });
-});
 
 describe("buildRetellManifest", () => {
   it("never infers a disclosure claim the operator did not make", () => {

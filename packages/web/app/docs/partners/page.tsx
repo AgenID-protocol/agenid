@@ -8,7 +8,7 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 export const metadata: Metadata = pageMetadata({
   title: "AI Agent Platform Integration Briefs",
   description:
-    "Patterns for carrying a verifiable agenid:<ULID> through Retell, Vapi, ElevenLabs, Bland, LangChain, MCP servers, Grok Bot and OpenClaw. Patterns, not packages.",
+    "How to carry a verifiable agenid:<ULID> through Retell, Vapi, ElevenLabs, Bland, LangChain, MCP servers, Grok Bot and OpenClaw. None is a package.",
   path: "/docs/partners",
 });
 
@@ -40,7 +40,8 @@ export default function PartnersIndexPage() {
       <p className="mt-4 max-w-2xl text-muted">
         Integration <em>patterns</em>, not shipped adapter packages — how to carry an{" "}
         <span className="font-mono">agenid:&lt;ULID&gt;</span> identity through each platform&rsquo;s existing,
-        documented API surface and verify it with <span className="font-mono">@agenid/core</span>. Every brief is
+        documented API surface and verify it with <span className="font-mono">@agenid/core</span>. The Retell brief also
+        covers an integration AgenID hosts, currently in development. Every brief is
         explicit about what&rsquo;s actually shipped versus illustrative.{" "}
         {/* The monorepo has been public since 2026-09-23, so the source is a real destination.
             The package is still not on npm; the sentence says so rather than implying an

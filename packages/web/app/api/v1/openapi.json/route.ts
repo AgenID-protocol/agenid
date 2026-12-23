@@ -79,6 +79,71 @@ function buildSpec(origin: string) {
           },
         },
       },
+      "/api/retell/identity/{agenid}": {
+        get: {
+          operationId: "describeRetellAgentIdentity",
+          summary: "What a Retell agent may say about its own identity",
+          description:
+            "For use as the URL of a Retell custom function. Returns the agent's AgenID record reduced to a `statement` that " +
+            "can be spoken on a call. An L1 record is described as the operator's own statement, never as verified. In " +
+            "development: not yet called by a live Retell agent.",
+          tags: ["Retell"],
+          parameters: [
+            {
+              name: "agenid",
+              in: "path",
+              required: true,
+              description: "Agent identifier, e.g. agenid:01J8Z3K3F2QZ9X6V7R4T8N2W5Y",
+              schema: { type: "string", pattern: "^agenid:[0-7][0-9A-HJKMNP-TV-Z]{25}$", example: "agenid:01J8Z3K3F2QZ9X6V7R4T8N2W5Y" },
+            },
+            {
+              name: "retell_agent_id",
+              in: "query",
+              required: false,
+              description:
+                "The `call.agent_id` from a Retell webhook whose signature you verified. Adds `retell_agent_match` to the response.",
+              schema: { type: "string", pattern: "^[A-Za-z0-9_-]{1,128}$" },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "The identity record and a sentence describing it.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["agent_id", "status", "level", "verified", "name", "operator", "operator_domain", "statement", "card_url"],
+                    properties: {
+                      agent_id: { type: "string" },
+                      status: { type: "string" },
+                      level: { type: "string", nullable: true },
+                      verified: { type: "boolean", description: "True only when an independent authority's assertion is valid." },
+                      name: { type: "string" },
+                      operator: { type: "string" },
+                      operator_domain: { type: "string" },
+                      statement: { type: "string" },
+                      retell_agent_match: { type: "string", enum: ["match", "mismatch", "not_declared"] },
+                      card_url: { type: "string", format: "uri" },
+                    },
+                  },
+                },
+              },
+            },
+            "400": {
+              description: "Malformed agent identifier or Retell agent id.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "404": {
+              description: "No agent is registered under this identifier. Not evidence of anything beyond \"not registered\".",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+            "503": {
+              description: "Registry temporarily unavailable. The identity's status is unknown, not disproven.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+            },
+          },
+        },
+      },
       "/api/v1/verify": {
         post: {
           operationId: "verifyAgentPayload",
