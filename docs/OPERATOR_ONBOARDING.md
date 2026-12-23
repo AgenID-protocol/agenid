@@ -168,7 +168,7 @@ The config shape, for when it does publish:
 - **Cursor** — add the block to `.cursor/mcp.json` (project-level) or the global MCP settings, then reload the MCP servers.
 - **Windsurf** — add the block to `~/.codeium/windsurf/mcp_config.json`, then reload MCP servers from Windsurf's settings panel.
 
-`resolve_agent_identity` and `verify_agent_manifest` need no credentials. `generate_keypair` never transmits the private key anywhere — it returns it once, in the tool response, for the caller to store.
+`resolve_agent_identity` and `verify_agent_manifest` need no credentials. `generate_keypair` never sends the private key to AgenID, but it returns it in the tool response, so the AI client that called it can see it and may keep it in its conversation history. For a production key, use [`/issue`](https://www.agenid.com/issue) instead.
 
 ### OpenAI Custom GPTs / Assistants
 

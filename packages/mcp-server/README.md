@@ -1,18 +1,31 @@
 # @agenid/mcp-server
 
-A Model Context Protocol (MCP) stdio server for the **AgenID v1.1.1** protocol. It exposes three tools built on [`@agenid/core`](../core) — the same canonicalization and crypto engine the registry uses.
+A Model Context Protocol (MCP) stdio server for the **AgenID v1.1.1** protocol. It exposes three tools built on [`@agenid/core`](https://github.com/AgenID-protocol/agenid/tree/main/packages/core) — the same canonicalization and crypto engine the registry uses.
 
-## Status
+## Install
 
-**Not published to npm.** `@agenid/mcp-server` returns 404 on the npm registry today. Run it from a clone of this monorepo:
+[npmjs.com/package/@agenid/mcp-server](https://www.npmjs.com/package/@agenid/mcp-server) lists the released versions. If that page does not exist, nothing has been released yet and the `npx` configuration below will not resolve: run it from source instead.
+
+```json
+{
+  "mcpServers": {
+    "agenid": {
+      "command": "npx",
+      "args": ["-y", "@agenid/mcp-server"]
+    }
+  }
+}
+```
+
+From [source](https://github.com/AgenID-protocol/agenid):
 
 ```bash
 pnpm install
-pnpm --filter @agenid/mcp-server build
+pnpm --filter "@agenid/mcp-server..." build
 node packages/mcp-server/dist/index.js      # speaks MCP over stdio
 ```
 
-It is a standard MCP stdio server, so any MCP-compatible client can launch it by pointing at that command. This repository ships no client-specific integration package, and no MCP client vendor is affiliated with or endorses AgenID.
+Requires Node 20 or later. It is a standard MCP stdio server, so any MCP-compatible client can launch it. No MCP client vendor is affiliated with or endorses AgenID.
 
 ## Tools
 
@@ -22,7 +35,9 @@ It is a standard MCP stdio server, so any MCP-compatible client can launch it by
 | `verify_agent_manifest` | No | Stateless, offline Ed25519 verification over RFC 8785 JCS canonical bytes |
 | `generate_keypair` | No | Generates an Ed25519 operator keypair and a skeleton manifest locally |
 
-`generate_keypair` returns the private key **once, in the tool result**, and transmits it nowhere.
+`generate_keypair` returns the private key **once, in the tool result**. This server sends it nowhere, but a tool result is visible to the AI client that called it and may be kept in that client's conversation history or sent to its model provider. For a production key, use the [browser flow](https://www.agenid.com/issue), which signs locally.
+
+`resolve_agent_identity` reports the resolver's answer and does not re-check signatures. It fails, rather than assuming a level, when the response is not a resolution envelope or names a different agent. Read `status` as well as `level`: a revoked agent still has a level.
 
 ### Verifying a real proof
 
@@ -52,7 +67,7 @@ pnpm --filter @agenid/mcp-server test
 ## See also
 
 - [Specification](https://github.com/AgenID-protocol/spec) — normative, and the source of truth
-- [`docs/partners/mcp-server-integration.md`](../../docs/partners/mcp-server-integration.md) — integration pattern, not a shipped adapter package
+- [`docs/partners/mcp-server-integration.md`](https://github.com/AgenID-protocol/agenid/blob/main/docs/partners/mcp-server-integration.md) — integration pattern, not a shipped adapter package
 
 ## License
 
