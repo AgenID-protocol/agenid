@@ -29,7 +29,7 @@ Protocol v1.1.1 + errata E1/E2.
 
 | Surface | Limit | Window |
 |---|---|---|
-| `POST /api/v1/agents`, `POST /api/v1/agents/{agenid}/revocation`, `POST /api/retell/declare`, `POST /api/v1/directory` | 30 | 60s |
+| `POST /api/v1/agents`, `POST /api/v1/agents/{agenid}/proof`, `POST /api/v1/agents/{agenid}/revocation`, `POST /api/retell/declare`, `POST /api/v1/directory` | 30 | 60s |
 | `POST /api/retell/bind` | 10 | 60s |
 | `POST /api/retell/agents` | 12 | 60s |
 | `POST /api/domain/status`, `POST /api/verify-dns` | 40 | 60s |
@@ -53,7 +53,7 @@ Three properties worth stating because they are the ones that usually go wrong:
 
 **Verified by live request.** These twelve send `access-control-allow-origin: *` on their responses and are intended to be callable cross-origin from a browser, a CI job, or an agent runtime:
 
-`POST /api/v1/agents` · `POST /api/v1/verify` · `POST /api/retell/declare` · `POST /api/retell/bind` · `GET /api/v1/openapi.json` · `GET /api/resolve/{agenid}` · `GET /badge/{agenid}/shield.svg` · `GET /badge.js` · `GET /v1/keys/{key_ulid}` · `GET /api/v1/directory` · `POST /api/v1/directory` · `POST /api/v1/agents/{agenid}/revocation`
+`POST /api/v1/agents` · `POST /api/v1/verify` · `POST /api/retell/declare` · `POST /api/retell/bind` · `GET /api/v1/openapi.json` · `GET /api/resolve/{agenid}` · `GET /badge/{agenid}/shield.svg` · `GET /badge.js` · `GET /v1/keys/{key_ulid}` · `GET /api/v1/directory` · `POST /api/v1/directory` · `POST /api/v1/agents/{agenid}/proof` · `POST /api/v1/agents/{agenid}/revocation`
 
 The DNS routes and `/api/retell/agents` do **not** send it, and are same-origin only.
 
@@ -79,6 +79,7 @@ The DNS routes and `/api/retell/agents` do **not** send it, and are same-origin 
 | GET | `/v1/keys?key_id={percent-encoded logical id}` | **Production** — returns the identical document |
 | GET | `/api/v1/directory` | **Production** — opt-in listed agents only |
 | POST | `/api/v1/directory` | **Production** — operator-signed listing consent |
+| POST | `/api/v1/agents/{agenid}/proof` | **Implemented** — operator-signed proof renewal; needs migration `0008` |
 | POST | `/api/v1/agents/{agenid}/revocation` | **Production** — operator-signed, permanent agent revocation |
 | GET | `/blog/feed.xml` | **Production** — RSS for `/blog` |
 | POST | `/v1/agents/{id}/assertions` | **Not deployed** — 404. No root key exists to sign with. |
@@ -360,6 +361,33 @@ A **registry feature of this deployment, not a protocol object**: spec v1.1.1 de
 
 `GET` returns at most 200 listed, `ACTIVE` agents (`agent_id`, `name`, `operator`, `operator_domain`, `listed_at`, `card`) and the disclosures. **A listing carries no verification level** and is not an endorsement; read each agent's level from `/a/{agenid}`. Storage: `directory_listings` (migration `0005`), RLS enabled, public read limited to listed rows, no write policies.
 
+## POST /api/v1/agents/{agenid}/proof — renew an agent's proof
+
+Every `ManifestProof` carries `expires_at`, and one signed at [`/issue`](https://www.agenid.com/issue) lasts 90 days. After that date verification fails with `expired`. Spec v1.1.1 §9.6 has re-attestation issue a **new** signed object and never mutate the old one; this route records that new object. It needs no protocol change.
+
+The body is a complete [`ManifestProof`](https://www.agenid.com/schemas/v1.1.1/manifest-proof.json) over the **manifest already registered**, signed by the agent's **current operator key**, with a new `created_at` and `expires_at`. The signature is the authorization, so the route is cross-origin callable like registration. You can renew before or after the current proof expires.
+
+**What it cannot do:** change the manifest (a different digest is refused), rotate the key, raise a verification level, or restore a revoked agent. The current proof and a `proof.renewed` ledger event carrying `proof_digest`, `previous_proof_digest` and `expires_at` are written **atomically** by one Postgres function (`renew_proof`, migration `0008`). The registry keeps the current proof and the digests of earlier ones, not the earlier objects.
+
+**Success — `200`:** `agent_id`, `created_at`, `expires_at`, `previous_expires_at`, `recorded_at` (the registry's clock), `proof_digest`, `links` and `disclosures`.
+
+| Status | Error | Meaning |
+|---|---|---|
+| 400 | `invalid_json` / `invalid_proof` | Not a strict `ManifestProof` (unknown members are refused) |
+| 400 | `agent_id_mismatch` | `agent_id` differs from the identifier in the path |
+| 400 | `clock_skew_too_large` | `created_at` is more than 120 seconds ahead of the registry clock |
+| 400 | `manifest_digest_mismatch` | The proof does not cover the registered manifest |
+| 400 | `expired` | The submitted proof is already past its own `expires_at` |
+| 403 | `key_not_operator` | `key_id` is not this agent's operator key |
+| 403 | `key_not_active` / `signature_invalid` | The key was not active at `created_at`, or the signature does not verify |
+| 404 | `agent_not_found` | No such agent |
+| 409 | `proof_not_newer` | `created_at` is not later than the current proof's, so an old proof cannot be replayed |
+| 409 | `proof_changed` | Another renewal was recorded first; read the current proof and sign again |
+| 409 | `agent_revoked` | Revocation is permanent |
+| 503 | `registry_unavailable` | Nothing was changed |
+
+**Check before you sign.** If your tooling reads the manifest from the registry, confirm that your own previous proof covers it before signing it again. [`/renew`](https://www.agenid.com/renew) does this in the browser: it verifies the current proof under your key and recomputes the manifest digest, and refuses to sign if either fails.
+
 ## POST /api/v1/agents/{agenid}/revocation — revoke an agent
 
 **Permanent.** Spec v1.1.1 §12 defines `REVOKED` as permanent and publicly resolvable: the identifier is never reissued, the record never disappears, and every badge and card renders `REVOKED` instead of a level.
@@ -419,7 +447,7 @@ There are **three distinct error namespaces** in this system. Conflating them is
 
 Shape: `{ "error": "<code>", "message": "…" }`, sometimes with `issues` (zod) or `agent_id`.
 
-`agent_not_found` · `agent_exists` · `key_conflict` · `invalid_agent_id` · `invalid_agents` · `invalid_body` · `invalid_json` · `invalid_manifest` · `invalid_proof` · `invalid_key_document` · `invalid_public_key` · `invalid_signature` · `invalid_domain` · `invalid_token` · `invalid_provider` · `incomplete_agent` · `missing_api_key` · `schema_validation_failed` · `unrecognized_keys` · `verification_failed` · `registry_unavailable` · `dns_error` · `dns_write_failed` · `provider_error` · `upstream_unreachable` · `retell_error` · `retell_unauthorized` · `retell_bad_response`
+`agent_not_found` · `agent_exists` · `agent_revoked` · `key_conflict` · `proof_not_newer` · `proof_changed` · `invalid_agent_id` · `invalid_agents` · `invalid_body` · `invalid_json` · `invalid_manifest` · `invalid_proof` · `invalid_key_document` · `invalid_public_key` · `invalid_signature` · `invalid_domain` · `invalid_token` · `invalid_provider` · `incomplete_agent` · `missing_api_key` · `schema_validation_failed` · `unrecognized_keys` · `verification_failed` · `registry_unavailable` · `dns_error` · `dns_write_failed` · `provider_error` · `upstream_unreachable` · `retell_error` · `retell_unauthorized` · `retell_bad_response`
 
 ### 2. Verification outcome codes — `VerifyResult` from `@agenid/core`
 
@@ -445,7 +473,7 @@ The envelope carries its own `agenid_envelope_version: "1.0"`.
 
 ## OpenAPI
 
-[`/api/v1/openapi.json`](https://www.agenid.com/api/v1/openapi.json) — **OpenAPI 3.0.3** (not 3.1). Verified live: it documents **all 17 deployed paths** — `/api/v1/agents`, `/api/v1/agents/{agenid}/revocation`, `/api/v1/directory`, `/api/resolve/{agenid}`, `/a/{agenid}`, `/api/v1/verify`, `/api/v1/openapi.json`, `/badge/{agenid}/shield.svg`, `/badge.js`, `/blog/feed.xml`, `/v1/keys/{key_ulid}`, `/v1/keys`, `/api/verify-dns`, `/api/domain/status`, `/api/retell/declare`, `/api/retell/bind`, `/api/retell/agents` — eight component schemas (`RegisterRequest`, `RegisterResponse`, `VerifyRequest`, `VerifyResponse`, `ResolutionEnvelope`, `DomainControlResult`, `DomainStatus`, `Error`), and one server (`https://www.agenid.com`). Its request and response shapes match the implementation and this document.
+[`/api/v1/openapi.json`](https://www.agenid.com/api/v1/openapi.json) — **OpenAPI 3.0.3** (not 3.1). Verified live: it documents **all 18 deployed paths** — `/api/v1/agents`, `/api/v1/agents/{agenid}/proof`, `/api/v1/agents/{agenid}/revocation`, `/api/v1/directory`, `/api/resolve/{agenid}`, `/a/{agenid}`, `/api/v1/verify`, `/api/v1/openapi.json`, `/badge/{agenid}/shield.svg`, `/badge.js`, `/blog/feed.xml`, `/v1/keys/{key_ulid}`, `/v1/keys`, `/api/verify-dns`, `/api/domain/status`, `/api/retell/declare`, `/api/retell/bind`, `/api/retell/agents` — eight component schemas (`RegisterRequest`, `RegisterResponse`, `VerifyRequest`, `VerifyResponse`, `ResolutionEnvelope`, `DomainControlResult`, `DomainStatus`, `Error`), and one server (`https://www.agenid.com`). Its request and response shapes match the implementation and this document.
 
 Coverage is enforced in both directions by `packages/web/test/dns-surface.test.ts` — a route handler with no documented path fails the suite, and so does a documented path with no handler — and `scripts/check-docs.mjs` re-asserts it against the live document.
 

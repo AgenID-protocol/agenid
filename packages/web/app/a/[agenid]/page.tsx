@@ -124,6 +124,20 @@ function Card({ env, id, keyState }: { env: Envelope; id: string; keyState: KeyS
           <div>
             <h2 className="mb-2 text-sm font-semibold">Verification</h2>
             <Row k="Ed25519 proof" v={<StatusPill ok={env.proof_check.ok} okText="signature valid" badText={`invalid · ${env.proof_check.code ?? ""}`} />} />
+            <Row
+              k="Proof expires"
+              v={
+                <>
+                  <span className="break-all font-mono text-sm">{env.proof.expires_at}</span>
+                  {env.proof_check.code === "expired" && env.status !== "REVOKED" && (
+                    <span className="mt-1 block text-xs text-muted">
+                      This proof has passed its expiry date. The operator can{" "}
+                      <Link href="/renew" className="text-paper underline hover:no-underline">renew it</Link> with their key.
+                    </span>
+                  )}
+                </>
+              }
+            />
             <Row k="L2 domain" v={<StatusPill ok={has("L2_DOMAIN_VERIFIED")} okText="domain control verified" badText="not verified" neutral />} />
             <Row k="L3 organization" v={<StatusPill ok={has("L3_ORGANIZATION_VERIFIED")} okText="legal entity verified" badText="not verified" neutral />} />
             <Row

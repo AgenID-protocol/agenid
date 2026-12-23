@@ -8,7 +8,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { KeyDocument, Manifest, ManifestProof, Revocation, VerificationAssertion } from "@agenid/core";
-import type { AgentRecord, LedgerEvent, RegisterAgentInput, RegisterAgentResult, RegistryStore, RevokeAgentInput } from "./store.js";
+import type { AgentRecord, LedgerEvent, RegisterAgentInput, RegisterAgentResult, RegistryStore, RenewProofInput, RenewProofResult, RevokeAgentInput } from "./store.js";
 
 interface AgentRow {
   agent_id: string;
@@ -233,6 +233,21 @@ export class SupabaseStore implements RegistryStore {
     if (error) throw new Error(`SupabaseStore.revokeAgent: ${error.message}`);
     if (data === "revoked" || data === "already_revoked" || data === "not_found") return data;
     throw new Error(`SupabaseStore.revokeAgent: unexpected result ${JSON.stringify(data).slice(0, 60)}`);
+  }
+
+  /** One RPC, one transaction (migration 0008, `renew_proof`), like revokeAgent. */
+  async renewProof(input: RenewProofInput): Promise<RenewProofResult> {
+    const { data, error } = await this.client.rpc("renew_proof", {
+      p_agent_id: input.agent_id,
+      p_proof: input.proof,
+      p_previous_signature: input.previous_signature,
+      p_recorded_at: input.recorded_at,
+      p_event_id: input.event_id,
+      p_detail_ref: input.detail_ref,
+    });
+    if (error) throw new Error(`SupabaseStore.renewProof: ${error.message}`);
+    if (data === "renewed" || data === "proof_changed" || data === "revoked" || data === "not_found") return data;
+    throw new Error(`SupabaseStore.renewProof: unexpected result ${JSON.stringify(data)}`);
   }
 
   async getAgentRevocation(agentId: string): Promise<Revocation | null> {

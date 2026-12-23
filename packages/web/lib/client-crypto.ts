@@ -22,6 +22,11 @@ export function b64uEncode(bytes: Uint8Array): string {
   return btoa(binStr).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function b64uDecode(s: string): Uint8Array {
+  const binStr = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(binStr, (c) => c.charCodeAt(0));
+}
+
 // ---------------------------------------------------------------------------
 // RFC 8785 JCS — minimal browser-side implementation
 // ---------------------------------------------------------------------------
@@ -138,6 +143,10 @@ export function generateKeyPair(): ClientKeyPair {
   };
 }
 
+/** How long a proof signed in the browser is valid: the same at issuance and at renewal. */
+export const PROOF_VALIDITY_DAYS = 90;
+const proofExpiry = (from: Date) => new Date(from.getTime() + PROOF_VALIDITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
 export interface ManifestInput {
   operator: string;
   operatorDomain: string;
@@ -175,7 +184,7 @@ export async function signAgent(
 ): Promise<SignedAgent> {
   const nowDate = clock.now ?? new Date();
   const now = nowDate.toISOString();
-  const expiresAt = new Date(nowDate.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = proofExpiry(nowDate);
 
   const agentId = `agenid:${generateUlid()}`;
   const keyId = `agenid:key:${generateUlid()}`;
@@ -366,6 +375,77 @@ export function signAgentRevocation(
     revoked_at: now.toISOString(),
     key_id: keyId,
   };
+  const signature = ed25519.sign(canonicalizeToBytes(payload), keyPair.privateKey);
+  return { ...payload, signature: b64uEncode(signature) };
+}
+
+// ---------------------------------------------------------------------------
+// Proof renewal (ManifestProof, spec v1.1.1 §6.2 and §9.6)
+// ---------------------------------------------------------------------------
+
+/** The parts of a resolution envelope a renewal needs. */
+export interface RenewableRecord {
+  agent_id: string;
+  status: string;
+  manifest: Record<string, unknown>;
+  proof: Record<string, unknown>;
+}
+
+/**
+ * Before signing anything the registry returned, check that it is what this operator
+ * already signed: the current proof must verify under THIS key, and the manifest must
+ * match the digest that proof binds. Without this, a registry (or anything between it and
+ * the browser) could hand over an altered manifest and collect a valid signature on it.
+ * Expiry is ignored on purpose: an expired proof is the usual reason to be here.
+ *
+ * Returns null when it is safe to sign, or a sentence for the operator.
+ */
+export async function checkRenewable(
+  keyPair: ClientKeyPair,
+  agentId: string,
+  keyId: string,
+  record: RenewableRecord,
+): Promise<string | null> {
+  const { signature, ...payload } = record.proof;
+  if (record.agent_id !== agentId || payload.agent_id !== agentId || record.manifest.agent_id !== agentId) {
+    return "The registry returned a record for a different agent. Nothing was signed.";
+  }
+  if (record.status === "REVOKED") return "This agent is revoked. Revocation is permanent, so its proof cannot be renewed.";
+  if (payload.key_id !== keyId) return "This key file is not the operator key for this agent.";
+
+  let signedByThisKey = false;
+  try {
+    signedByThisKey =
+      typeof signature === "string" && ed25519.verify(b64uDecode(signature), canonicalizeToBytes(payload), keyPair.publicKey);
+  } catch {
+    signedByThisKey = false;
+  }
+  if (!signedByThisKey) return "The current proof was not signed by the key in this file. Nothing was signed.";
+
+  const digest = (payload.manifest_digest as { value?: unknown } | undefined)?.value;
+  if ((await sha256Hex(canonicalizeToBytes(record.manifest))) !== digest) {
+    return "The registry's copy of the manifest is not the one you signed. Nothing was signed.";
+  }
+  return null;
+}
+
+/**
+ * Sign a fresh ManifestProof over a manifest already checked by `checkRenewable`. Same
+ * object, same construction as issuance, with new `created_at` and `expires_at`. Throws
+ * if the check fails, so no caller can sign an unchecked manifest. Only the returned
+ * object is ever sent.
+ */
+export async function signProofRenewal(
+  keyPair: ClientKeyPair,
+  agentId: string,
+  keyId: string,
+  record: RenewableRecord,
+  now: Date = new Date(),
+): Promise<Record<string, unknown>> {
+  const problem = await checkRenewable(keyPair, agentId, keyId, record);
+  if (problem) throw new Error(problem);
+  const { signature: _old, ...current } = record.proof;
+  const payload = { ...current, created_at: now.toISOString(), expires_at: proofExpiry(now) };
   const signature = ed25519.sign(canonicalizeToBytes(payload), keyPair.privateKey);
   return { ...payload, signature: b64uEncode(signature) };
 }
