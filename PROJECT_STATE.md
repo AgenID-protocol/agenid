@@ -69,7 +69,7 @@ Independently checked against the deployed system — not inferred from the code
 
 | Item | State |
 |---|---|
-| Root authority key ceremony | Custody **decided** — Google Cloud KMS, `EC_SIGN_ED25519`, HSM protection level. Policy and runbook drafted, awaiting approval. **No key has been generated.** |
+| Root authority key ceremony | Custody **decided** — AWS KMS, `ECC_NIST_EDWARDS25519`, signing with `ED25519_SHA_512` and `MessageType: RAW` only. Policy v1.1 adopted 2026-12-23; it replaces a draft that named Google Cloud KMS, which lists Ed25519 at software protection level only. The ceremony has not taken place. **No key has been generated.** |
 | Protocol v1.2 delegation object | Design drafted. Would restore the offline-root pattern and sharply cut root-compromise blast radius. |
 | Protocol v1.2 authorization layer | **Implemented in `@agenid/core`, DRAFT and NOT NORMATIVE.** `AuthorizationGrant`, `Revocation`, a `principal` key role, and an offline `evaluateAuthorization`. Labelled `v1.2-draft` on every surface; `PROTOCOL_VERSION` stays `1.1.1`. Nothing in the deployed registry stores, serves or revokes a grant. Not issuable. |
 
@@ -221,4 +221,4 @@ Full treatment: [docs/trust-model.md](docs/trust-model.md) and [docs/threat-mode
 
 The ceremony is gated on hardening that must complete first: registrar lock, DNSSEC, hardware-key 2FA on the DNS account, enforced 2FA on the GitHub org, branch protection and required signed commits on the spec repository, and an audit-log export before key creation. HSM custody before that hardening is theater, because an attacker controlling the domain or the org publishes a different pin using none of AgenID's key material.
 
-Three open items must close before the ceremony begins: empirical confirmation that `EC_SIGN_ED25519` is available at HSM protection level; the final permanent `authority_id` string; and the v1.2 delegation decision.
+Two of the three items that were open are closed. The HSM question was answered against the draft: Google Cloud KMS lists `EC_SIGN_ED25519` at software protection level only, so custody moved to AWS KMS. The permanent `authority_id` is `agenid:authority:agenid`. The v1.2 delegation decision stays open and does not block the ceremony. The hardening above still has to complete.

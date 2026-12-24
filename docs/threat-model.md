@@ -9,7 +9,7 @@ Only assets that actually exist, ordered by what their loss costs.
 | Asset | Where it lives | Loss means |
 |---|---|---|
 | **Operator private keys** | The operator's machine or browser tab. **Never in AgenID's systems.** | The attacker *is* that operator. Undetectable by the protocol. |
-| **Root authority private key** | Does not exist yet. Planned: Google Cloud KMS, HSM. | Every assertion, historical ones included, becomes suspect — v1.1.1 has no delegation object to bound it. |
+| **Root authority private key** | Does not exist yet. Planned: AWS KMS, pure Ed25519 only. | Every assertion, historical ones included, becomes suspect — v1.1.1 has no delegation object to bound it. |
 | **The root key's distribution channel** | `agenid.com` DNS zone; `AgenID-protocol` GitHub org | Equivalent to root compromise, at zero cryptographic cost to the attacker. |
 | **Integrity of public claims** | Every page, badge, card and API response | A surface asserting an unearned level is a protocol failure delivered through HTML. |
 | **Registration records** | Supabase: `agents`, `keys`, `assertions` | Availability loss. **Not a trust loss** — distributed envelopes still verify offline. |

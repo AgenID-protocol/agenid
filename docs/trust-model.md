@@ -122,7 +122,7 @@ Steps 1–7 can be completed today, entirely offline after step 1. **Step 8 can 
 | Key custody | Generated on the operator's machine or in their browser. Never transmitted, never stored server-side, never written to browser storage. |
 | Implementations | `@agenid/core` (Node native `crypto`) and `packages/web/lib/client-crypto.ts` (`@noble/curves`), each with its own JCS, held byte-identical by a cross-implementation test |
 
-**Signing a SHA-256 pre-hash does not reproduce a spec signature**, and there is an explicit negative test asserting it. This is not a footnote: AWS KMS offers both pure and pre-hash Ed25519 on the same key, and choosing wrong yields spec-invalid signatures silently, with no error at signing time. It is the decisive reason root custody is Google Cloud KMS, where Ed25519 exists only in PureEdDSA mode and the dangerous configuration is unrepresentable.
+**Signing a SHA-256 pre-hash does not reproduce a spec signature**, and there is an explicit negative test asserting it. This is not a footnote: AWS KMS offers both pure and pre-hash Ed25519 on the same key, and choosing wrong yields spec-invalid signatures silently, with no error at signing time. Root custody is planned on AWS KMS, so the wrong mode has to be shut off rather than assumed away: the root key's policy must deny every signing algorithm except `ED25519_SHA_512` and every message type except `RAW`, and the ceremony must check a real signature with `@agenid/core`, and confirm that a pre-hashed one is rejected, before any pin is published. Google Cloud KMS offers Ed25519 in PureEdDSA mode only, but [lists it at software protection level only](https://docs.cloud.google.com/kms/docs/algorithms), which rules it out for the root.
 
 **Never claim more than this.** The protocol provides signature authenticity and integrity over a canonical serialization. It provides no confidentiality, no non-repudiation beyond key custody, and no guarantee about the truth of what was signed.
 
@@ -155,7 +155,7 @@ Ranked by how much collapses if it fails.
 
 **No root authority key exists.** `/.well-known/agenid/authorities.json` returns 404, correctly — publishing a pin for a key that does not exist would be the most consequential possible false claim.
 
-Custody is decided: **Google Cloud KMS, `EC_SIGN_ED25519`, HSM protection level.** **Automatic rotation must never be enabled** on the root key; it would orphan the published pin.
+Custody is decided: **AWS KMS, `ECC_NIST_EDWARDS25519`, signing with `ED25519_SHA_512` over `RAW` messages only.** AWS KMS does not rotate asymmetric keys automatically. **The root key must never be replaced in place**, by rotation or otherwise; that would orphan the published pin.
 
 ## The delegation gap
 
