@@ -21,6 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
+      - run: pnpm run check:packages
       - run: pnpm --filter @agenid/core test
       - run: pnpm --filter @agenid/api test
       - run: pnpm --filter @agenid/mcp-server test
