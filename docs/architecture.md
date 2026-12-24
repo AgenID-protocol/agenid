@@ -185,6 +185,8 @@ Relationships are by identifier, not by foreign key. Verification never relies o
 
 **Revocation is transactional for the same reason.** `revoke_agent` (migration `0006`) stores the signed revocation, sets `status = 'REVOKED'` and appends `agent.revoked` inside one Postgres transaction, locking the agent row first so two concurrent revocations serialize and the second reports `already_revoked`. A revocation recorded without its status change — or the reverse — would make the public record disagree with the signed object it depends on, which is worse than a missing audit event. `SECURITY INVOKER`, with `EXECUTE` revoked from `PUBLIC`.
 
+**Proof renewal follows the same rule.** `renew_proof` (migration `0008`) replaces the current `ManifestProof` and appends `proof.renewed` in one transaction. It locks the agent row and compares the stored proof's signature with the one the caller checked against, so of two renewals in flight the second gets `proof_changed`, and a renewal that races a revocation writes nothing. Checks live in `packages/api/src/renew.ts`, shared by both servers: same operator key, same manifest, strictly later `created_at`. The ledger entry holds digests of both proofs; superseded proof objects are not kept.
+
 Two constraints learned the hard way, both from defects that reached the repository:
 
 - **A `timestamptz` generated column cast from jsonb is not immutable** and Postgres rejects the migration (`42P17`). jsonb extraction is immutable; a text→timestamptz cast depends on the `DateStyle`/`TimeZone` GUCs. `keys.role` and `assertions.manifest_digest` are legal generated columns precisely because they stay in the text domain.

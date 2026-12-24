@@ -213,6 +213,33 @@ function buildSpec(origin: string) {
           },
         },
       },
+      "/api/v1/agents/{agenid}/proof": {
+        post: {
+          operationId: "renewAgentProof",
+          summary: "Replace an agent's current ManifestProof with a newer one (operator-signed)",
+          description:
+            "Every ManifestProof expires. This records a new one over the same registered manifest, signed by the agent's own " +
+            "operator key (the key its current proof names, role=operator, controller=agent_id). It cannot change the manifest, " +
+            "rotate the key, raise a verification level or restore a revoked agent. `created_at` must be later than the current " +
+            "proof's and no more than 120 seconds ahead of the registry clock. The new proof and a `proof.renewed` ledger event " +
+            "carrying both proofs' digests are recorded atomically.",
+          tags: ["Registry"],
+          parameters: [{ name: "agenid", in: "path", required: true, schema: { type: "string", pattern: "^agenid:[0-7][0-9A-HJKMNP-TV-Z]{25}$" } }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "https://agenid.com/schemas/v1.1.1/manifest-proof.json" } } },
+          },
+          responses: {
+            "200": { description: "Renewed. Body carries agent_id, created_at, expires_at, previous_expires_at, recorded_at, proof_digest, links and disclosures.", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } },
+            "400": { description: "`invalid_proof`, `agent_id_mismatch`, `clock_skew_too_large`, `manifest_digest_mismatch` or `expired`. Nothing was changed.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+            "403": { description: "`key_not_operator`, `key_not_active` or `signature_invalid`: the proof does not come from this agent's operator key. Nothing was changed.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+            "404": { description: "`agent_not_found`.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+            "409": { description: "`proof_not_newer`, `proof_changed` or `agent_revoked`. Nothing was changed.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+            "429": { description: "Rate limited.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+            "503": { description: "`registry_unavailable`. Nothing was changed.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          },
+        },
+      },
       "/api/v1/directory": {
         get: {
           operationId: "listDirectory",

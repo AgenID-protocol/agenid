@@ -20,7 +20,7 @@
 | **Production status** | **PRODUCTION** for registration, resolution, verification cards and badges |
 | **Deployment status** | Vercel, deployed from `main`, root directory `packages/web` |
 | **Last verified** | 2026-10-19, commit `b2dff44`, by `check:docs --live` (every documented endpoint claim and the OpenAPI path count against production) and direct SQL against the production registry |
-| **Test suite** | **1,527 passing** — core 99, api 105, cli 8, mcp-server 12, web 1,303. CI reports the authoritative count for the committed tree. |
+| **Test suite** | **1,552 passing** — core 99, api 118, cli 8, mcp-server 12, web 1,315. CI reports the authoritative count for the committed tree. |
 | **CI** | **Green on Node 20, 22 and 24.** Previously red on the Node 20 leg for several commits; root-caused and fixed in `a95928b`. A second job, `spec-sync`, fails the build if the §8 vector fixture or any of the five JSON Schemas drifts from `AgenID-protocol/spec`. |
 | **npm** | Nothing published. `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server` all 404 on the registry (rechecked 2026-12-23). |
 | **Production registry** | Supabase Postgres. 2026-12-23: 8 agents, 8 operator keys, 16 ledger events (two per registration, so no registration has lost its audit trail), 0 assertions, 0 directory listings; every agent `ACTIVE`. |
@@ -41,6 +41,7 @@ Capabilities that exist in code. Implemented is not the same as deployed, and ne
 | Browser Ed25519 signer with an independent JCS implementation | `packages/web/lib/client-crypto.ts` |
 | Assertion write path (`POST /v1/agents/:id/assertions`) | `@agenid/api` — **not deployed** |
 | Operator-signed agent revocation — `POST /api/v1/agents/{agenid}/revocation`, `/revoke`, envelope `revocation` member, atomic `revoke_agent` | Rules in `packages/api/src/revoke.ts` (one implementation, shared by the Fastify registry and `packages/web`); uses the v1.2-draft `Revocation` object |
+| Operator-signed proof renewal — `POST /api/v1/agents/{agenid}/proof`, `/renew`, atomic `renew_proof` | Rules in `packages/api/src/renew.ts` (one implementation, shared by the Fastify registry and `packages/web`). Fits v1.1.1 §9.6; no protocol change |
 | Domain-control evidence — `POST /api/verify-dns` (real `_agenid.<domain>` TXT lookup) and `POST /api/domain/status` (provider detection, Domain Connect, and the operator's `.well-known` key document — reported `published` only when it strictly parses as a `KeysDocument` for that domain, never merely because the server answered 200) | `packages/web`. **No DNS write path exists:** `/api/dns/auto-add` is deleted, not unconfigured, and AgenID holds no provider credential |
 | Ecosystem registry and validator — 25 platforms, one reviewable JSON file each | `packages/web/data/ecosystem/`, `lib/ecosystem.ts` |
 | Long-form content library — 34-term glossary, 4 pillar guides, 6 sourced comparisons, voice-agent use-case hub, `/why-agent-identity` hub, research report, release-notes blog + RSS, `/badge` embed docs, and 17 `/how-it-works` scenarios (up from 9). One renderer that states the L1 issuance ceiling on every page; guarded by `test/content.test.ts` | `packages/web/lib/content/`, `components/content/`, `app/{glossary,learn,compare,use-cases,blog,state-of-agent-identity,badge}` |
@@ -128,7 +129,7 @@ Full reference, verified live: [docs/api.md](docs/api.md).
 
 ## Current data model
 
-Supabase Postgres. Applied migrations (confirmed 2026-12-23 against production): `0001_registry_store`, `0003_rate_limit`, `0004_rate_limit_grants`, `0005_directory_listings`, `0006_revocations`, `0007_register_agent` (all four registration writes in one transaction). `0002_onboarding_tables` is deliberately unapplied. RLS is enabled on every table; the four registry tables have public-read policies and all writes go through the service role. The rate-limit and directory tables are described in their migrations.
+Supabase Postgres. Applied migrations (confirmed 2026-12-23 against production): `0001_registry_store`, `0003_rate_limit`, `0004_rate_limit_grants`, `0005_directory_listings`, `0006_revocations`, `0007_register_agent` (all four registration writes in one transaction), `0008_renew_proof` (proof renewal). `0002_onboarding_tables` is deliberately unapplied. RLS is enabled on every table; the four registry tables have public-read policies and all writes go through the service role. The rate-limit and directory tables are described in their migrations.
 
 | Table | Key | Contents |
 |---|---|---|
@@ -142,7 +143,7 @@ Relationships are by identifier rather than by foreign key: an assertion's `subj
 
 `verified_at` is deliberately **not** stored as `text`: `Rfc3339Utc` permits optional fractional seconds, and lexicographic order disagrees with chronological order across mixed precision. It is equally deliberately not a generated column cast from jsonb, which Postgres rejects as non-immutable (`42P17`).
 
-Ledger event types: `agent.registered`, `key.published`, `assertion.issued`, `manifest.changed`, `agent.status_changed`, `agent.revoked`. `agent.registered`, `key.published` and `agent.revoked` are written today.
+Ledger event types: `agent.registered`, `key.published`, `assertion.issued`, `manifest.changed`, `agent.status_changed`, `agent.revoked`, `proof.renewed`. `agent.registered`, `key.published`, `agent.revoked` and `proof.renewed` are written by the current code.
 
 ## Current integrations
 
@@ -195,6 +196,7 @@ Full treatment: [docs/trust-model.md](docs/trust-model.md) and [docs/threat-mode
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | **Operator-signed proof renewal** — a proof expires (90 days from `/issue`) and nothing could replace it, so five of the eight registered agents had stopped verifying. `/renew` and `POST /api/v1/agents/{agenid}/proof` record a new proof over the same manifest. The Retell flow now offers the key files, which it previously never did |
 | 2026-12-23 | **Atomic registration** — the agent, its operator key and both ledger events are written in one transaction by `register_agent` (migration `0007`), in both registration paths. Responses are unchanged |
 | 2026-10-19 | **Operator-signed agent revocation** — the first lifecycle transition this deployment writes. Only the agent's own operator key has standing; status, stored revocation and ledger event are written in one transaction; the envelope carries the signed object; every public surface that said "no revocation flow" now says what is and is not deployed. Propagation semantics proposed in `docs/revocation-propagation.md` |
 | 2026-10-19 | **Retell relay is same-origin only** — `/api/retell/agents` refuses cross-site and non-JSON requests before reading the body; a test asserts a refused request never reaches Retell. **Mirrored docs enforced** — `check:docs` fails if the site's onboarding guide or any partner brief drifts from `docs/`, or a package LICENSE from the root |

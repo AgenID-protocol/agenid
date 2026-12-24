@@ -22,6 +22,7 @@ import {
 import { MemoryStore, type RegistryStore, type AgentRecord } from "./store.js";
 import { buildEnvelope } from "./envelope.js";
 import { revokeAgentRequest, revocationResponseBody } from "./revoke.js";
+import { renewProofRequest, renewalResponseBody } from "./renew.js";
 import { registrationTime } from "./registration-time.js";
 import {
   resolveKeyFromRawPath,
@@ -241,6 +242,14 @@ export function buildApp(opts: AppOptions = {}): FastifyInstance {
     const r = await revokeAgentRequest(req.body, store, { now: new Date(now()), agentIdFromPath: req.params.agent_id });
     if (!r.ok) return err(reply, r.status, r.error, r.message, r.issues ? { issues: r.issues } : undefined);
     return reply.code(200).send(revocationResponseBody(r));
+  });
+
+  // Operator-signed, like revocation: a new ManifestProof over the registered manifest
+  // replaces the current one. Rules live in renew.ts, shared with packages/web.
+  app.post<{ Params: { agent_id: string } }>("/v1/agents/:agent_id/proof", async (req, reply) => {
+    const r = await renewProofRequest(req.body, store, { now: new Date(now()), agentIdFromPath: req.params.agent_id });
+    if (!r.ok) return err(reply, r.status, r.error, r.message, r.issues ? { issues: r.issues } : undefined);
+    return reply.code(200).send(renewalResponseBody(r));
   });
 
   // ---------------------------------------------------------------- assertions
