@@ -71,7 +71,7 @@ AgenID holds **no DNS provider write credential**, by decision rather than by om
 
 ## Database
 
-Migrations live in `packages/api/supabase/migrations/`. `0001_registry_store.sql` is applied in production. `0002_onboarding_tables.sql` is written but **deliberately unapplied** — it covers Retell-wizard-specific state only, and the wizard persists to the canonical `agents`/`keys` tables today.
+Migrations live in `packages/api/supabase/migrations/`. `0001`, `0003`, `0004`, `0005`, `0006` and `0007` are applied in production; `PROJECT_STATE.md` records when each was last confirmed. `0002_onboarding_tables.sql` is written but **deliberately unapplied** — it covers Retell-wizard-specific state only, and the wizard persists to the canonical `agents`/`keys` tables today.
 
 Every new table ships with RLS enabled and its policies in the same migration. No exceptions.
 

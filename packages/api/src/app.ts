@@ -150,12 +150,6 @@ export function buildApp(opts: AppOptions = {}): FastifyInstance {
     const check = verifyManifestProof(proof, manifest, key_document, { now: rt.now });
     if (!check.ok) return err(reply, 400, check.code, check.message);
 
-    // If this key_id is already published, it must be byte-identical (no silent key substitution via re-registration).
-    const existingKey = await store.getKey(key_document.key_id);
-    if (existingKey && JSON.stringify(existingKey) !== JSON.stringify(key_document)) {
-      return err(reply, 409, "key_conflict", "a different key document is already published under this key_id");
-    }
-
     const ts = now();
     const record: AgentRecord = {
       agent_id: manifest.agent_id,
@@ -166,11 +160,18 @@ export function buildApp(opts: AppOptions = {}): FastifyInstance {
       registered_at: ts,
       updated_at: ts,
     };
-    const created = await store.createAgent(record);
-    if (!created) return err(reply, 409, "agent_exists", "agent_id is already registered");
-    await store.putKey(key_document);
-    await store.appendEvent({ event_id: `evt_${generateUlid()}`, agent_id: record.agent_id, type: "key.published", occurred_at: ts, detail_ref: { key_id: key_document.key_id } });
-    await store.appendEvent({ event_id: `evt_${generateUlid()}`, agent_id: record.agent_id, type: "agent.registered", occurred_at: ts, detail_ref: { manifest_digest: record.manifest_digest } });
+    // One all-or-nothing write. The store also refuses a different key document under a
+    // key_id that is already published (no silent key substitution via re-registration).
+    const outcome = await store.registerAgent({
+      record,
+      keyDocument: key_document,
+      events: [
+        { event_id: `evt_${generateUlid()}`, agent_id: record.agent_id, type: "key.published", occurred_at: ts, detail_ref: { key_id: key_document.key_id } },
+        { event_id: `evt_${generateUlid()}`, agent_id: record.agent_id, type: "agent.registered", occurred_at: ts, detail_ref: { manifest_digest: record.manifest_digest } },
+      ],
+    });
+    if (outcome === "key_conflict") return err(reply, 409, "key_conflict", "a different key document is already published under this key_id");
+    if (outcome === "agent_exists") return err(reply, 409, "agent_exists", "agent_id is already registered");
 
     return reply.code(201).send({
       agent_id: record.agent_id,
