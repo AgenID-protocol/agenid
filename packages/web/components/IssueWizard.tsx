@@ -21,7 +21,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { generateKeyPair, signAgent, hexEncode, type ClientKeyPair, type SignedAgent } from "@/lib/client-crypto";
+import { generateKeyPair, signAgent, hexEncode, PROOF_VALIDITY_DAYS, type ClientKeyPair, type SignedAgent } from "@/lib/client-crypto";
+import { buildKeyFile, downloadKeyFile } from "@/lib/key-file";
 import { presentTrustLevel } from "@/lib/trust-presentation";
 import { ListInDirectory } from "@/components/DirectoryConsent";
 import { buildKeysDocument, keysDocumentUrl } from "@/lib/keys-document";
@@ -332,30 +333,8 @@ function Result({
   const cardUrl = `${siteUrl}/a/${agentId}`;
   const privateKeyHex = hexEncode(keyPair.privateKey);
 
-  const keyFile = JSON.stringify(
-    {
-      _warning: "PRIVATE KEY. Anyone holding this can sign as this agent. AgenID does not have a copy and cannot reset it.",
-      agent_id: agentId,
-      key_id: keyId,
-      key_type: "Ed25519",
-      private_key_hex: privateKeyHex,
-      public_key_b64u: keyPair.publicKeyB64u,
-      created_at: signed.keyDocument.created_at,
-    },
-    null,
-    2,
-  );
-
   function downloadKey() {
-    const blob = new Blob([keyFile], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `agenid-key-${agentId.replace("agenid:", "")}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadKeyFile(agentId, buildKeyFile(keyPair, agentId, signed.keyDocument));
     onKeyTaken();
   }
 
@@ -402,10 +381,10 @@ function Result({
             instruction, not a trust state. */}
         <div className="text-xs font-semibold uppercase tracking-[0.08em] text-paper">Save your private key now</div>
         <p className="mt-3 text-sm text-muted">
-          This key is how you prove you still control this agent — to re-sign an updated manifest, to rotate keys, or
-          to claim a higher verification level later. It was generated in this browser tab.{" "}
+          This key is how you prove you still control this agent — to renew its proof, which expires in{" "}
+          {PROOF_VALIDITY_DAYS} days, or to revoke it. It was generated in this browser tab.{" "}
           <span className="text-paper">AgenID never received it and cannot reset it.</span> Close this tab without
-          saving and the identity stays resolvable, but you can never change it.
+          saving and the identity stays resolvable, but its proof will expire and no one can renew it.
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-4">
           <button type="button" onClick={downloadKey} className="btn btn-primary">Download key file</button>

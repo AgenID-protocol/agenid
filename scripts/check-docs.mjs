@@ -177,6 +177,7 @@ const CLAIMS = [
   // code — which can only come from a deployed route that ran, not from a 404 or a
   // framework error — and an unknown agent with a well-formed but unsigned body is never
   // reached: schema validation runs first and nothing is looked up.
+  ["POST", "/api/v1/agents/agenid:01JZZZZZZZZZZZZZZZZZZZZZZZ/proof", 400, "proof renewal is deployed and validates before any lookup", "invalid_proof"],
   ["POST", "/api/v1/agents/agenid:01JZZZZZZZZZZZZZZZZZZZZZZZ/revocation", 400, "agent revocation is deployed and validates before any lookup", "invalid_revocation"],
 ];
 

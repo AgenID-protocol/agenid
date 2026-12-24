@@ -35,7 +35,8 @@ export interface LedgerEvent {
     | "manifest.changed"
     | "agent.status_changed"
     | "key.published"
-    | "agent.revoked";
+    | "agent.revoked"
+    | "proof.renewed";
   occurred_at: string;
   /** Hashes/references only — never raw evidence (spec §13 privacy rule). */
   detail_ref: Record<string, string>;
@@ -91,6 +92,31 @@ export interface RegistryStore {
   revokeAgent(input: RevokeAgentInput): Promise<"revoked" | "already_revoked" | "not_found">;
   /** The agent-targeted revocation recorded for this agent, if any. */
   getAgentRevocation(agentId: string): Promise<Revocation | null>;
+
+  /**
+   * Replace an agent's current ManifestProof with a newer one, atomically with a
+   * `proof.renewed` ledger event: both or neither. Status, manifest and assertions are
+   * untouched.
+   *
+   * The caller has already verified the new proof against the one it read, so the write is
+   * conditional: `proof_changed` if the stored proof is no longer `previous_signature`,
+   * `revoked` if the agent was revoked meanwhile. Neither writes anything.
+   */
+  renewProof(input: RenewProofInput): Promise<RenewProofResult>;
+}
+
+export type RenewProofResult = "renewed" | "proof_changed" | "revoked" | "not_found";
+
+export interface RenewProofInput {
+  agent_id: string;
+  proof: ManifestProof;
+  /** Signature of the proof the caller checked against: the compare-and-set token. */
+  previous_signature: string;
+  /** The registry's own clock at the time of recording: `updated_at` and the event time. */
+  recorded_at: string;
+  event_id: string;
+  /** Hashes/references only (spec §13). */
+  detail_ref: Record<string, string>;
 }
 
 export interface RevokeAgentInput {
@@ -171,5 +197,21 @@ export class MemoryStore implements RegistryStore {
   }
   async getAgentRevocation(agentId: string) {
     return this.revocations.get(agentId) ?? null;
+  }
+  async renewProof(input: RenewProofInput): Promise<RenewProofResult> {
+    const rec = this.agents.get(input.agent_id);
+    if (!rec) return "not_found";
+    if (rec.status === "REVOKED") return "revoked";
+    if (rec.proof.signature !== input.previous_signature) return "proof_changed";
+    // Single-threaded, so these two writes cannot interleave with another request.
+    this.agents.set(input.agent_id, { ...rec, proof: input.proof, updated_at: input.recorded_at });
+    this.events.push({
+      event_id: input.event_id,
+      agent_id: input.agent_id,
+      type: "proof.renewed",
+      occurred_at: input.recorded_at,
+      detail_ref: input.detail_ref,
+    });
+    return "renewed";
   }
 }

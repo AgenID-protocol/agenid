@@ -207,6 +207,20 @@ env.operator_key?.discovery?.registry_path === `/v1/keys/${wire}` && !/not (serv
   ? ok("3k. the envelope advertises the registry path and no longer disclaims it")
   : fail("3k. envelope key-discovery pointer or verify_instructions is stale");
 
+// --- Proof renewal through the web route, forwarded to the HTTP registry.
+const renewed = signManifestProof(manifest, { privateKey: op.privateKey, document: opDoc }, { createdAt: "2026-09-19T00:00:00Z", expiresAt: "2026-12-18T00:00:00Z" });
+const postProof = (p) => fetch(`${W}/api/v1/agents/${agentId}/proof`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(p) });
+r = await postProof(renewed);
+j = await r.json();
+const renewedEnv = await (await fetch(`${W}/a/${agentId}`, { headers: { accept: "application/json" } })).json();
+r.status === 200 && j.expires_at === renewed.expires_at && renewedEnv.proof?.signature === renewed.signature && renewedEnv.proof_check?.ok === true
+  ? ok("3w. an operator-signed renewal replaces the proof the envelope serves, and it verifies")
+  : fail(`3w. renewal: ${r.status} ${JSON.stringify(j).slice(0, 160)}`);
+r = await postProof(proof);
+r.status === 409 && (await r.json()).error === "proof_not_newer"
+  ? ok("3x. the earlier proof cannot be replayed over the renewed one")
+  : fail(`3x. replay: ${r.status}`);
+
 // --- Revocation through the web route, forwarded to the HTTP registry. Runs last: it is permanent.
 const revocation = signRevocation(
   { $schema: REVOCATION_SCHEMA_ID, revocation_id: generateRevocationId(), revokes: agentId, revokes_type: "agent", reason: "agent_retired", revoked_at: NOW, key_id: opDoc.key_id },
