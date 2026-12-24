@@ -1,13 +1,73 @@
 # @agenid/core
 
-Reference implementation of the **AgenID v1.1.1 Final Protocol Specification** — protocol core only.
+TypeScript reference implementation of the [AgenID v1.1.1 protocol](https://github.com/AgenID-protocol/spec): identifiers, RFC 8785 canonicalization, strict schemas, and Ed25519 signing and verification. With it you can check an agent's signed identity on your own machine, without trusting AgenID's registry.
 
-**In scope (Phase 1):** identifiers & ULIDs, RFC 8785 canonicalization, normative zod schemas, the single Ed25519 signing construction, verification procedures with stable failure codes, and a cross-implementation conformance suite.
-**Out of scope by directive:** storage, HTTP server, adapters, UI.
+It contains no storage, HTTP client, server, or UI.
+
+## Install
+
+[npmjs.com/package/@agenid/core](https://www.npmjs.com/package/@agenid/core) lists the released versions. If that page does not exist, nothing has been released yet: build from [source](https://github.com/AgenID-protocol/agenid) with `pnpm install && pnpm --filter @agenid/core build`.
 
 ```bash
-npm install
-npm run build && npm test
+npm install @agenid/core
+```
+
+Requires Node 20 or later. ES modules only. It uses `node:crypto`, so it does not run in a browser.
+
+## Sign and verify a manifest
+
+```js
+import {
+  generateAgentId, generateKeyId, generateKeyPair,
+  makeKeyDocument, signManifestProof, verifyManifestProof,
+} from "@agenid/core";
+
+const agentId = generateAgentId();       // agenid:<ULID>, permanent
+const keyPair = generateKeyPair();       // keep keyPair.privateKey secret
+const now = new Date();
+
+const keyDocument = makeKeyDocument({
+  keyId: generateKeyId(),
+  publicKey: keyPair.publicKey,
+  role: "operator",
+  controller: agentId,
+  createdAt: now.toISOString(),
+});
+
+const manifest = {
+  manifest_version: "1.0",
+  agent_id: agentId,
+  identity: { name: "Front Desk", description: "Answers calls and books appointments" },
+  ownership: { operator: "Example LLC", operator_domain: "example.com" },
+  purpose: { summary: "Appointment scheduling", channels: ["voice"] },
+  // Signed claims about real behavior. Set them to what is true.
+  disclosure: { is_ai: true, discloses_to_user: true, human_escalation: false },
+};
+
+const proof = signManifestProof(manifest, { document: keyDocument, privateKey: keyPair.privateKey }, {
+  createdAt: now.toISOString(),
+  expiresAt: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+});
+
+const result = verifyManifestProof(proof, manifest, keyDocument, { now: new Date().toISOString() });
+console.log(result.ok); // true
+```
+
+`verifyManifestProof` returns `{ ok: false, code, message }` on failure rather than throwing. A valid proof shows that the holder of the operator key signed this manifest. It does not show that the claims in it are true.
+
+## Stability
+
+- The v1.1.1 identifiers, schemas, canonicalization and proof functions are the stable surface.
+- **The authorization and revocation-object exports (`authorization.ts`, `authorization-verify.ts`) implement a v1.2 draft.** They are not normative and may change incompatibly in any release. Pin an exact version if you use them.
+
+## Development
+
+From a clone of the monorepo:
+
+```bash
+pnpm install
+pnpm --filter @agenid/core build
+pnpm --filter @agenid/core test
 ```
 
 ## Module map

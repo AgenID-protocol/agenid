@@ -19,6 +19,7 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:docs:live": "node scripts/check-docs.mjs --live",
     "check:vectors": "node scripts/check-vectors.mjs",
+    "check:packages": "node scripts/check-packages.mjs",
     "check:schema-ids": "node scripts/check-schema-ids.mjs"
   }
 }

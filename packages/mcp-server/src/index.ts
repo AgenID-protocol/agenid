@@ -27,14 +27,19 @@ import {
   makeKeyDocument,
   PROTOCOL_VERSION,
 } from "@agenid/core";
+import { readFileSync } from "node:fs";
 import { decodeSignature, decodePublicKey } from "./codec.js";
+import { readResolution } from "./resolution.js";
 
 /** Base URL of the AgenID public resolver. Override for local dev against `pnpm --filter @agenid/web dev`. */
 const AGENID_API_BASE_URL = (process.env.AGENID_API_BASE_URL ?? "https://www.agenid.com").replace(/\/$/, "");
 
+/** Read from the shipped manifest, so the version announced over MCP cannot drift from the one installed. */
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8")) as { version: string };
+
 const server = new McpServer({
   name: "agenid-mcp",
-  version: "0.1.0",
+  version,
   title: "AgenID",
 });
 
@@ -58,7 +63,7 @@ server.registerTool(
   async ({ agenid }) => {
     const url = `${AGENID_API_BASE_URL}/api/resolve/${encodeURIComponent(agenid)}`;
     try {
-      const res = await fetch(url, { headers: { accept: "application/json" } });
+      const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
       const body = (await res.json().catch(() => null)) as Record<string, any> | null;
       if (!res.ok) {
         return {
@@ -71,27 +76,10 @@ server.registerTool(
           ],
         };
       }
-      const level = body?.verification?.level ?? "L1_REGISTERED";
-      const publicKey = body?.operator_key?.document ?? null;
+      const resolution = readResolution(agenid, body);
       return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                ok: true,
-                agent_id: body?.agent_id ?? agenid,
-                status: body?.status ?? null,
-                level,
-                public_key: publicKey,
-                envelope: body,
-                source: url,
-              },
-              null,
-              2,
-            ),
-          },
-        ],
+        ...(resolution.ok ? {} : { isError: true }),
+        content: [{ type: "text", text: JSON.stringify({ ...resolution, source: url }, null, 2) }],
       };
     } catch (e) {
       return {
@@ -167,8 +155,8 @@ server.registerTool(
     title: "Generate AgenID Operator Keypair",
     description:
       "Generate a fresh Ed25519 keypair for a new AgenID operator, plus a skeleton `agenid.json` manifest and operator " +
-      "key document pre-filled for the given domain. Purely local — the private key never leaves this call's response " +
-      "and is never transmitted to AgenID or anyone else. The caller is responsible for storing the private key securely " +
+      "key document pre-filled for the given domain. Generated locally and never sent to AgenID. The private key is " +
+      "returned in this result, so it is visible to the calling AI client and may be kept in its conversation history. The caller is responsible for storing the private key securely " +
       "and completing the manifest (identity, purpose, disclosure) before signing and registering.",
     inputSchema: {
       domain: z.string().describe("The operator's domain, e.g. example.com — used as ownership.operator_domain and the key controller."),

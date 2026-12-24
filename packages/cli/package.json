@@ -7,7 +7,7 @@
   "type": "module",
   "bin": { "agenid": "dist/index.js" },
   "main": "dist/index.js",
-  "files": ["dist", "README.md"],
+  "files": ["dist", "src", "README.md"],
   "publishConfig": { "access": "public" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
