@@ -19,7 +19,7 @@ let upstream: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   __resetMemoryLimiter();
   upstream = vi.fn(async () =>
-    new Response(JSON.stringify({ agents: [{ agent_id: "a1", agent_name: "Front desk" }] }), {
+    new Response(JSON.stringify({ has_more: false, items: [{ agent_id: "a1", agent_name: "Front desk", channel: "voice" }] }), {
       status: 200,
       headers: { "content-type": "application/json" },
     }),
@@ -53,6 +53,35 @@ describe("same-origin requests reach Retell", () => {
   it("content type parameters are accepted", async () => {
     const r = await call({ "content-type": "application/json; charset=utf-8", "sec-fetch-site": "same-origin" });
     expect(r.status).toBe(200);
+  });
+});
+
+describe("the upstream call", () => {
+  const same = { ...JSON_CT, "sec-fetch-site": "same-origin" };
+
+  it("uses the current list endpoint, not the one Retell retired on 2026-07-31", async () => {
+    await call(same);
+    const [url, init] = upstream.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.retellai.com/v2/list-agents?limit=1000");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer key_test_not_real");
+  });
+
+  it("returns only the id, name and channel, and says when there are more", async () => {
+    upstream.mockResolvedValueOnce(
+      Response.json({ has_more: true, items: [{ agent_id: "c1", agent_name: " ", channel: "chat", webhook_url: "https://x.example" }] }),
+    );
+    const r = await call(same);
+    expect(r.json).toEqual({ ok: true, count: 1, has_more: true, agents: [{ agent_id: "c1", agent_name: null, channel: "chat" }] });
+  });
+
+  it("an unknown response shape is an error, never an empty workspace", async () => {
+    for (const body of [[], { agents: [] }, null]) {
+      upstream.mockResolvedValueOnce(Response.json(body));
+      const r = await call(same);
+      expect(r.status).toBe(502);
+      expect(r.json.error).toBe("retell_bad_response");
+    }
   });
 });
 

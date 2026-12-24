@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { parseKeyFile, type KeyFile } from "@/components/DirectoryConsent";
+import { KeyFileInput, type KeyFile } from "@/components/DirectoryConsent";
 import {
   checkRenewable,
   keyPairFromPrivateHex,
@@ -111,22 +111,16 @@ export function RenewProofForm() {
       <label className="block text-xs font-medium uppercase tracking-[0.08em] text-muted" htmlFor="renew-key-file">
         1. Key file
       </label>
-      <input
+      <KeyFileInput
         id="renew-key-file"
-        type="file"
-        accept="application/json,.json"
-        className="field mt-2 w-full"
         disabled={state.kind === "loading" || state.kind === "busy"}
-        onChange={async (e) => {
+        onFile={async (file) => {
           setLoaded(null);
           setFileError(null);
           setState({ kind: "idle" });
-          const f = e.target.files?.[0];
-          if (!f) return;
-          const parsed = parseKeyFile(await f.text());
-          if (typeof parsed === "string") return setFileError(parsed);
+          if (!file) return;
           setState({ kind: "loading" });
-          const result = await load(parsed);
+          const result = await load(file);
           if (typeof result === "string") setFileError(result);
           else setLoaded(result);
           setState({ kind: "idle" });
@@ -151,7 +145,6 @@ export function RenewProofForm() {
             <li>Operated by {m?.ownership?.operator}</li>
             <li>{m?.purpose?.summary}</li>
           </ul>
-          <p className="mt-2 break-all font-mono text-xs text-paper-dim">{loaded.file.agent_id}</p>
           <p className="mt-2 break-all font-mono text-xs text-paper-dim">
             Current proof expires {String(loaded.record.proof.expires_at)}
           </p>

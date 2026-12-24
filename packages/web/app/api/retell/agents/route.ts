@@ -1,14 +1,12 @@
 /**
  * POST /api/retell/agents — list the caller's Retell agents.
  *
- * Salvaged from a generated stub; the original assumed `list-agents` returns a bare
- * array and would 500 on the object-wrapped shape. It also claimed to "validate" the
- * key — it does not validate anything beyond what Retell itself accepts. Renamed and
- * rescoped accordingly: this is a read-only proxy, nothing more.
+ * A read-only proxy for one Retell call, nothing more. It does not validate the key beyond
+ * what Retell itself accepts.
  *
  * The API key is used for exactly one upstream call and is never logged or stored.
  */
-import { normalizeRetellList } from "../../../../lib/retell-manifest";
+import { parseRetellAgentPage } from "../../../../lib/retell-manifest";
 import { POLICIES, checkRateLimit, rateLimitHeaders, tooManyRequests } from "@/lib/rate-limit";
 import { checkSameOrigin, isJsonContentType } from "@/lib/same-origin";
 
@@ -64,8 +62,12 @@ export async function POST(req: Request) {
 
   let upstream: Response;
   try {
-    upstream = await fetch("https://api.retellai.com/list-agents", {
-      headers: { authorization: `Bearer ${apiKey}` },
+    // Retell's docs retire `GET /list-agents` as of 2026-07-31. 1000 is the documented page maximum,
+    // which keeps this to the single upstream call the page promises.
+    upstream = await fetch("https://api.retellai.com/v2/list-agents?limit=1000", {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: "{}",
     });
   } catch (e) {
     return json({ error: "upstream_unreachable", message: e instanceof Error ? e.message : String(e) }, 502, rlh);
@@ -85,10 +87,8 @@ export async function POST(req: Request) {
     return json({ error: "retell_bad_response", message: "Retell response was not JSON" }, 502, rlh);
   }
 
-  const agents = normalizeRetellList(payload).map((a) => ({
-    agent_id: typeof a.agent_id === "string" ? a.agent_id : null,
-    agent_name: typeof a.agent_name === "string" ? a.agent_name : null,
-  }));
+  const page = parseRetellAgentPage(payload);
+  if (!page) return json({ error: "retell_bad_response", message: "Retell's response was not a list of agents" }, 502, rlh);
 
-  return json({ ok: true, count: agents.length, agents }, 200, rlh);
+  return json({ ok: true, count: page.agents.length, has_more: page.hasMore, agents: page.agents }, 200, rlh);
 }

@@ -14,5 +14,5 @@ export function generateStaticParams() {
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const title = getPartnerDoc(slug)?.title ?? "AgenID integration pattern";
-  return renderOgCard({ eyebrow: "Integration pattern · not a shipped package", title });
+  return renderOgCard({ eyebrow: slug === "retell-ai-integration" ? "In development · not a shipped package" : "Integration pattern · not a shipped package", title });
 }

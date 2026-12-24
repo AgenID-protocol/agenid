@@ -88,7 +88,7 @@ export function IssueSteps({ stage }: { stage: 0 | 1 | 2 | 3 }) {
   );
 }
 
-function Copyable({ label, value, lines = 3 }: { label: string; value: string; lines?: number }) {
+export function Copyable({ label, value, lines = 3 }: { label: string; value: string; lines?: number }) {
   const [copied, setCopied] = useState(false);
   return (
     <div>

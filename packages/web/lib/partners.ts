@@ -28,13 +28,13 @@ const CATEGORIES: Record<string, string> = {
  * a sentence chopped mid-word in search results, and two (Grok Bot, OpenClaw) showed raw
  * markdown link syntax. They live here rather than as front matter because the markdown
  * files are byte-identical mirrors of the repo-root docs/partners/ sources. Every entry
- * says "pattern, not a package": the briefs' own disclaimer has to survive into the
+ * says "not a package": the briefs' own disclaimer has to survive into the
  * snippet, which is the only part of the page most people read. Guarded by
  * test/seo-metadata.test.ts (length, plain text, disclaimer present, one per slug).
  */
 export const PARTNER_DESCRIPTIONS: Record<string, string> = {
   "retell-ai-integration":
-    "How to attach a verifiable agenid:<ULID> to a Retell AI voice agent and check it independently. An integration pattern, not a shipped package.",
+    "Register Retell AI agents with AgenID, let them state who operates them, and check calls from your backend. A hosted integration, not a package.",
   "vapi-integration":
     "How to attach a verifiable agenid:<ULID> to a Vapi assistant using Vapi's documented APIs, then check it independently. A pattern, not a package.",
   "bland-ai-integration":

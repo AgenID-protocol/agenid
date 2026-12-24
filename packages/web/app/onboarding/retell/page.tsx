@@ -1,9 +1,15 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { buildKeyFile, downloadKeyFile } from "@/lib/key-file";
-import { generateKeyPair, signAgentFleet, PROOF_VALIDITY_DAYS, type ClientKeyPair, type AgentBinding } from "@/lib/client-crypto";
+import { generateKeyPair, signAgentFleet, hexEncode, type ClientKeyPair, type AgentBinding } from "@/lib/client-crypto";
 import { verificationRecord } from "@/lib/domain-connect";
+import { fleetKeyFile, registerFleet, retellDescription, retellIdentityFunction, RETELL_AGENT_ID } from "@/lib/retell-fleet";
+import { Copyable } from "@/components/IssueWizard";
+
+/** MAX_BATCH_SIZE in /api/retell/bind. A larger fleet is registered in more than one run. */
+const MAX_AGENTS = 25;
+const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -12,7 +18,11 @@ import { verificationRecord } from "@/lib/domain-connect";
 interface RetellAgent {
   agent_id: string;
   agent_name: string | null;
+  channel: "voice" | "chat";
 }
+
+/** The manifest needs a name, and Retell does not require one. */
+const displayName = (a: RetellAgent) => (a.agent_name ?? `Retell agent ${a.agent_id}`).slice(0, 200);
 
 /**
  * The provider half of POST /api/domain/status. This wizard used to call a separate
@@ -31,24 +41,11 @@ interface DnsCapabilities {
 }
 
 interface BindResult {
-  ok: boolean;
-  domain: string;
   level: string;
-  agents: Array<{
-    agent_id: string;
-    retell_agent_id: string;
-    agent_name: string;
-    manifest_digest: string;
-    key_id: string;
-    proof_expires_at: string;
-    registered_at: string;
-    links: { card: string; envelope: string };
-  }>;
-  persisted: boolean;
   disclosures: string[];
 }
 
-type WizardStep = 1 | 2 | 3;
+type WizardStep = 1 | 2 | 3 | 4;
 
 // ---------------------------------------------------------------------------
 // UI helpers
@@ -103,6 +100,59 @@ function Spinner() {
   );
 }
 
+/** One agent's custom function, plus a check that the address Retell will call answers. */
+function RetellFunctionCard({ binding }: { binding: AgentBinding }) {
+  const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fn = retellIdentityFunction(window.location.origin, binding.agentId);
+
+  async function test() {
+    setBusy(true);
+    try {
+      const res = await fetch(`${fn.url}?retell_agent_id=${encodeURIComponent(binding.retellAgentId)}`);
+      const data = (await res.json()) as { statement?: string; retell_agent_match?: string };
+      setCheck(
+        res.ok && data.statement && data.retell_agent_match === "match"
+          ? { ok: true, text: data.statement }
+          : { ok: false, text: "The identity check did not return this agent's record. Try again in a moment." },
+      );
+    } catch {
+      setCheck({ ok: false, text: "The identity check could not be reached. Try again in a moment." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4 rounded-lg border border-line bg-ink p-4" aria-label={binding.agentName}>
+      <div>
+        <h3 className="text-sm font-semibold text-paper">{binding.agentName}</h3>
+        <p className="mt-1 break-all font-mono text-xs text-muted">{binding.retellAgentId}</p>
+        <a href={`/a/${binding.agentId}`} className="mt-1 block break-all font-mono text-xs text-paper underline hover:no-underline">
+          {binding.agentId}
+        </a>
+      </div>
+      <Copyable label="Function name" value={fn.name} lines={1} />
+      <Copyable label="Description" value={fn.description} lines={4} />
+      <Copyable label="URL (method: GET, no parameters)" value={fn.url} lines={2} />
+      <details>
+        <summary className="cursor-pointer text-xs text-muted">Using the Retell API instead? Copy the tool as JSON</summary>
+        <div className="mt-3">
+          <Copyable label="general_tools entry" value={JSON.stringify(fn, null, 2)} lines={10} />
+        </div>
+      </details>
+      <button onClick={test} disabled={busy} className="btn btn-ghost">
+        {busy ? "Checking..." : "Test the identity check"}
+      </button>
+      {check && (
+        <p role="status" className="text-sm text-paper-dim">
+          {check.ok ? <>The agent will be told: &ldquo;{check.text}&rdquo;</> : check.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main wizard
 // ---------------------------------------------------------------------------
@@ -114,7 +164,10 @@ export default function RetellOnboardingWizard() {
 
   // Step 1 state
   const [apiKey, setApiKey] = useState("");
-  const [agents, setAgents] = useState<RetellAgent[]>([]);
+  const [workspace, setWorkspace] = useState<{ agents: RetellAgent[]; hasMore: boolean } | null>(null);
+  /** Starts empty. Registration is public and cannot be deleted, so no agent is preselected. */
+  const [selected, setSelected] = useState<string[]>([]);
+  const agents = (workspace?.agents ?? []).filter((a) => selected.includes(a.agent_id));
 
   // Step 2 state
   const [domain, setDomain] = useState("");
@@ -127,6 +180,8 @@ export default function RetellOnboardingWizard() {
   // Step 3 state — client-side key custody
   const [keyPair, setKeyPair] = useState<ClientKeyPair | null>(null);
   const [bindings, setBindings] = useState<AgentBinding[] | null>(null);
+  const [keySaved, setKeySaved] = useState(false);
+  const [registered, setRegistered] = useState<string[]>([]);
   const [bindResult, setBindResult] = useState<BindResult | null>(null);
 
   /**
@@ -143,7 +198,7 @@ export default function RetellOnboardingWizard() {
   const [humanEscalation, setHumanEscalation] = useState(false);
 
   const attestationsComplete =
-    operatorName.trim().length > 0 && operatorContact.trim().length > 0 && purposeSummary.trim().length > 0;
+    operatorName.trim().length > 0 && EMAIL.test(operatorContact.trim()) && purposeSummary.trim().length > 0;
 
   // -------------------------------------------------------------------------
   // Step 1: Fetch Retell Agents
@@ -161,8 +216,10 @@ export default function RetellOnboardingWizard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Failed to fetch agents");
       if (!data.agents || data.agents.length === 0) throw new Error("No agents found in this Retell workspace");
-      setAgents(data.agents);
-      setStep(2);
+      setWorkspace({ agents: data.agents, hasMore: data.has_more === true });
+      setSelected([]);
+      // The key has done its one job. Nothing later in this flow needs it.
+      setApiKey("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -243,22 +300,23 @@ export default function RetellOnboardingWizard() {
   // -------------------------------------------------------------------------
   // Step 3: Client-side key generation, signing, then server validation
   // -------------------------------------------------------------------------
-  const handleBind = useCallback(async () => {
+  async function handleSign() {
     if (!attestationsComplete) {
-      setError("Operator name, contact and purpose are required — they are signed claims and cannot be defaulted.");
+      setError("Operator name, contact email and purpose are required. They are signed claims and cannot be defaulted.");
       return;
     }
     setLoading(true);
     setError("");
     try {
-      // 1. Generate Ed25519 keypair IN THE BROWSER
       const kp = generateKeyPair();
-      setKeyPair(kp);
-
-      // 2. Build manifests and sign ManifestProofs CLIENT-SIDE
       const signed = await signAgentFleet(
         kp,
-        agents.map((a) => ({ agent_id: a.agent_id, agent_name: a.agent_name ?? "Unnamed Agent" })),
+        agents.map((a) => ({
+          agent_id: a.agent_id,
+          agent_name: displayName(a),
+          channel: a.channel,
+          description: retellDescription(a.agent_id),
+        })),
         {
           operator: operatorName.trim(),
           operatorDomain: domain,
@@ -268,42 +326,50 @@ export default function RetellOnboardingWizard() {
           contact: operatorContact.trim(),
         },
       );
+      setKeyPair(kp);
       setBindings(signed);
-
-      // 3. POST only PUBLIC material to the server for validation + persistence
-      const res = await fetch("/api/retell/bind", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          domain,
-          agents: signed.map((b) => ({
-            manifest: b.manifest,
-            proof: b.proof,
-            key_document: b.keyDocument,
-            retell_agent_id: b.retellAgentId,
-            agent_name: b.agentName,
-          })),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || data.error || "Server validation failed");
-      setBindResult(data);
+      setKeySaved(false);
+      setRegistered([]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
-  }, [
-    domain,
-    agents,
-    attestationsComplete,
-    operatorName,
-    operatorContact,
-    purposeSummary,
-    disclosesToUser,
-    humanEscalation,
-  ]);
+  }
+
+  function downloadKeyFile() {
+    if (!keyPair || !bindings) return;
+    const blob = new Blob([fleetKeyFile(keyPair, hexEncode(keyPair.privateKey), bindings)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `agenid-retell-keys-${domain}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setKeySaved(true);
+  }
+
+  async function handleRegister() {
+    if (!bindings || !keySaved) return;
+    setLoading(true);
+    setError("");
+    const result = await registerFleet(domain, bindings, registered);
+    setRegistered(result.registered);
+    if (result.ok) {
+      setBindResult({ level: result.level, disclosures: result.disclosures });
+      setStep(4);
+    } else {
+      setError(result.message);
+    }
+    setLoading(false);
+  }
+
+  function continueWithoutDns() {
+    setError("");
+    setStep(3);
+  }
 
   // -------------------------------------------------------------------------
   // Render
@@ -317,9 +383,9 @@ export default function RetellOnboardingWizard() {
             <span className="font-mono text-xs tracking-widest text-mint uppercase">AgenID Protocol Operator</span>
             <span className="pill">agenid.com</span>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-paper">Register your Retell agent fleet</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-paper">Register your Retell agents</h1>
           <p className="text-muted text-sm">
-            Sign an AgenID manifest for each agent in your Retell workspace with an Ed25519 key generated in
+            Sign an AgenID manifest for each Retell agent you choose with an Ed25519 key generated in
             your browser. The result is a <strong className="text-paper">self-declaration</strong> — it records
             who signed, not that any third party checked them. Independent verification requires an
             authority-signed assertion, which this flow does not issue.
@@ -330,16 +396,67 @@ export default function RetellOnboardingWizard() {
 
         {/* Wizard Card */}
         <div className="card p-6 space-y-6">
-          <div className="grid grid-cols-3 gap-2 border-b border-line pb-4">
-            <StepIndicator current={step} stepNum={1} label="Retell Auth" />
+          <div className="grid grid-cols-2 gap-2 border-b border-line pb-4 sm:grid-cols-4">
+            <StepIndicator current={step} stepNum={1} label="Choose Agents" />
             <StepIndicator current={step} stepNum={2} label="Domain Control" />
             <StepIndicator current={step} stepNum={3} label="Sign & Register" />
+            <StepIndicator current={step} stepNum={4} label="Add to Retell" />
           </div>
 
           {/* ============================================================= */}
           {/* STEP 1: Retell API Key */}
           {/* ============================================================= */}
-          {step === 1 && (
+          {step === 1 && workspace && (
+            <div className="space-y-4">
+              <fieldset>
+                <legend className="text-sm font-medium text-paper-dim">Which agents should have an AgenID?</legend>
+                <p className="mt-2 text-xs text-muted">
+                  Each one gets a public record with its name, its Retell agent ID and your organization. A record can be
+                  revoked later but not deleted, so leave out test agents. Up to {MAX_AGENTS} at a time.
+                </p>
+                <div className="mt-3 max-h-72 overflow-y-auto bg-ink px-3 rounded-lg border border-line">
+                  {workspace.agents.map((a) => {
+                    const checked = selected.includes(a.agent_id);
+                    const usable = RETELL_AGENT_ID.test(a.agent_id);
+                    return (
+                      <label
+                        key={a.agent_id}
+                        className="flex gap-3 items-start py-3 border-b border-line last:border-0 text-sm cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={checked}
+                          disabled={!usable || (!checked && selected.length >= MAX_AGENTS)}
+                          onChange={() =>
+                            setSelected((ids) => (checked ? ids.filter((id) => id !== a.agent_id) : [...ids, a.agent_id]))
+                          }
+                        />
+                        <span className="min-w-0">
+                          <span className="text-paper">{displayName(a)}</span>
+                          <span className="block break-all font-mono text-xs text-muted">
+                            {a.agent_id} &middot; {a.channel}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {workspace.hasMore && (
+                  <p className="mt-2 text-xs text-muted">
+                    This workspace has more agents than Retell returns at once. Only the first {workspace.agents.length} are shown.
+                  </p>
+                )}
+              </fieldset>
+              <button onClick={() => setStep(2)} disabled={selected.length === 0} className="btn btn-primary w-full">
+                {selected.length === 0
+                  ? "Choose at least one agent"
+                  : `Continue with ${selected.length} agent${selected.length !== 1 ? "s" : ""}`}
+              </button>
+            </div>
+          )}
+
+          {step === 1 && !workspace && (
             <div className="space-y-4">
               <div>
                 <label htmlFor="apiKey" className="block text-sm font-medium text-paper-dim mb-2">
@@ -376,8 +493,8 @@ export default function RetellOnboardingWizard() {
           {step === 2 && (
             <div className="space-y-5">
               <div className="p-3 rounded-lg border border-mint/20 bg-mint-deep/30 text-xs font-mono text-mint/80">
-                {agents.length} agent{agents.length !== 1 ? "s" : ""} ready &middot;{" "}
-                {agents.map((a) => a.agent_name ?? a.agent_id).join(", ")}
+                {agents.length} agent{agents.length !== 1 ? "s" : ""} chosen &middot;{" "}
+                {agents.map(displayName).join(", ")}
               </div>
 
               <div>
@@ -473,6 +590,17 @@ export default function RetellOnboardingWizard() {
                 )}
               </button>
 
+              <button
+                onClick={continueWithoutDns}
+                disabled={loading || !HOSTNAME.test(domain)}
+                className="btn btn-ghost w-full"
+              >
+                Continue without checking
+              </button>
+              <p className="text-xs text-muted text-center">
+                The check confirms to you that the record is live. It does not change the level your agents get.
+              </p>
+
               {dnsCheckCount > 0 && !dnsVerified && (
                 <p className="text-xs text-muted text-center">
                   DNS propagation can take 30 seconds to 5 minutes. Try again shortly.
@@ -486,117 +614,59 @@ export default function RetellOnboardingWizard() {
           {/* ============================================================= */}
           {step === 3 && (
             <div className="space-y-6">
-              {bindResult ? (
-                <div className="space-y-6">
-                  {/*
-                    The registration level renders AMBER, never emerald. Verified Emerald is
-                    reserved for third-party-verified state; L1 is a self-declaration. The SVG
-                    badge, badge.js, /issue and the Verification Card all agree on this — if
-                    this panel used emerald, the same identity would read as verified here and
-                    unverified everywhere else in the product.
-
-                    The level is taken from the server response, never asserted by this
-                    component: a presentation layer must not decide what trust state a record
-                    is in. (It read a hardcoded "DECLARED" while the route returned something
-                    else, which is exactly the drift this rule exists to stop.)
-                  */}
-                  <div className="relative bg-amber/10 border border-amber/40 p-6 rounded-xl text-center space-y-3 overflow-hidden">
-                    <div className="text-amber text-2xl font-bold tracking-tight">{bindResult.level}</div>
-                    <div className="font-mono text-xs text-amber/70">{bindResult.domain}</div>
-                    <div className="text-xs text-paper/60">
-                      {bindResult.agents.length} agent{bindResult.agents.length !== 1 ? "s" : ""} signed with Ed25519
-                    </div>
-                    <div className="text-xs text-paper/50">
-                      Self-declared. No third party has checked these claims.
-                    </div>
+              {bindings ? (
+                <div className="space-y-5">
+                  <div>
+                    <h2 className="text-lg font-semibold">Save your key file, then register</h2>
+                    <p className="mt-2 text-sm text-muted">
+                      {bindings.length} agent{bindings.length !== 1 ? "s are" : " is"} signed and nothing has been sent yet.
+                      The key file is the only way to renew or revoke these identities later.{" "}
+                      <span className="text-paper">AgenID does not have a copy and cannot reset it.</span>
+                    </p>
                   </div>
-
-                  {/* Bound agents */}
-                  <div className="space-y-2">
-                    <div className="text-sm font-medium text-paper-dim">Registered Agent Fleet</div>
-                    <div className="max-h-48 overflow-y-auto space-y-1 bg-ink p-3 rounded-lg border border-line text-xs font-mono">
-                      {bindResult.agents.map((a) => (
-                        <div key={a.agent_id} className="flex justify-between py-2 border-b border-line last:border-0">
-                          <div>
-                            <span className="text-paper">{a.agent_name}</span>
-                            <span className="text-muted ml-2">{a.retell_agent_id}</span>
-                          </div>
-                          <span className="text-mint/60 truncate max-w-[200px]" title={a.agent_id}>
-                            {a.agent_id}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* The private key exists only in this tab. Without these files no one can
-                      renew an agent's proof when it expires, or revoke the agent. */}
-                  {keyPair && bindings && (
-                    <div className="space-y-2">
-                      <div className="text-sm font-medium text-paper-dim">Save your key files now</div>
-                      <p className="text-xs text-muted">
-                        Each file holds the private key for one agent. You need it to renew that agent&rsquo;s proof, which
-                        expires in {PROOF_VALIDITY_DAYS} days, or to revoke it. AgenID never received the key and cannot
-                        reset it.
-                      </p>
-                      <div className="max-h-48 overflow-y-auto space-y-1 bg-ink p-3 rounded-lg border border-line text-xs">
-                        {bindings.map((b) => (
-                          <div key={b.agentId} className="flex items-center justify-between gap-3 py-2 border-b border-line last:border-0">
-                            <span className="text-paper">{b.agentName}</span>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`Download key file for ${b.agentName}`}
-                              onClick={() => downloadKeyFile(b.agentId, buildKeyFile(keyPair, b.agentId, b.keyDocument))}
-                            >
-                              Download key file
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Crypto details */}
-                  <div className="bg-ink border border-line rounded-lg p-4 space-y-2 text-xs font-mono">
-                    {keyPair && (
-                      <div className="flex justify-between text-muted">
-                        <span>Public Key (hex)</span>
-                        <span className="text-paper truncate max-w-[300px]">{keyPair.publicKeyHex}</span>
-                      </div>
+                  <button onClick={downloadKeyFile} className={`btn w-full ${keySaved ? "btn-ghost" : "btn-primary"}`}>
+                    {keySaved ? "Download key file again" : "Download key file"}
+                  </button>
+                  <button
+                    onClick={handleRegister}
+                    disabled={loading || !keySaved}
+                    className={`btn w-full ${keySaved ? "btn-primary" : "btn-ghost"}`}
+                  >
+                    {loading ? (
+                      <><Spinner /> Registering...</>
+                    ) : (
+                      `Register ${bindings.length} agent${bindings.length !== 1 ? "s" : ""} publicly`
                     )}
-                    <div className="flex justify-between text-muted">
-                      <span>Protocol Level</span>
-                      <span className="text-amber">{bindResult.level}</span>
-                    </div>
-                    <div className="flex justify-between text-muted">
-                      <span>Persisted to Registry</span>
-                      <span className={bindResult.persisted ? "text-mint" : "text-amber"}>
-                        {bindResult.persisted ? "Yes" : "No — registry write did not succeed"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-muted">
-                      <span>Key Custody</span>
-                      <span className="text-mint">Client-side only</span>
-                    </div>
-                  </div>
-
-                  {/* Disclosures */}
-                  <div className="text-xs text-muted/70 leading-relaxed space-y-1">
-                    {bindResult.disclosures.map((d, i) => (
-                      <p key={i}>{d}</p>
-                    ))}
-                  </div>
+                  </button>
+                  {registered.length > 0 && (
+                    <p className="text-xs text-muted" role="status">
+                      {registered.length} of {bindings.length} registered. Trying again continues with the rest.
+                    </p>
+                  )}
+                  {registered.length === 0 && !loading && (
+                    <button
+                      onClick={() => {
+                        setBindings(null);
+                        setKeyPair(null);
+                        setKeySaved(false);
+                        setError("");
+                      }}
+                      className="text-xs text-muted underline hover:text-paper"
+                    >
+                      Change the details and sign again
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-5">
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="pill pill-ok">Domain control confirmed</span>
+                    <span className="pill">{dnsVerified ? "TXT record found" : "Domain control not checked"}</span>
                     <span className="text-muted font-mono text-xs">{domain}</span>
                   </div>
                   <p className="text-xs text-muted -mt-3">
-                    The TXT record proves you control {domain}. It is evidence an authority would weigh — it is
-                    not itself a verification level.
+                    {dnsVerified
+                      ? `The TXT record shows you control ${domain}. It is evidence an authority would weigh, not a verification level.`
+                      : `Your agents will state that they are operated from ${domain}. That is your own statement until an authority checks it.`}
                   </p>
 
                   <div className="space-y-2">
@@ -606,7 +676,7 @@ export default function RetellOnboardingWizard() {
                     <div className="max-h-40 overflow-y-auto space-y-1 bg-ink p-3 rounded-lg border border-line text-xs font-mono">
                       {agents.map((a, i) => (
                         <div key={i} className="flex justify-between py-1 border-b border-line last:border-0 text-muted">
-                          <span className="text-paper">{a.agent_name ?? "Unnamed"}</span>
+                          <span className="text-paper">{displayName(a)}</span>
                           <span>{a.agent_id}</span>
                         </div>
                       ))}
@@ -641,11 +711,11 @@ export default function RetellOnboardingWizard() {
 
                     <div>
                       <label htmlFor="operatorContact" className="block text-xs text-paper/70 mb-1">
-                        Contact for identity questions
+                        Contact email for identity questions (public)
                       </label>
                       <input
                         id="operatorContact"
-                        type="text"
+                        type="email"
                         value={operatorContact}
                         onChange={(e) => setOperatorContact(e.target.value)}
                         placeholder="ops@acme.com"
@@ -696,25 +766,79 @@ export default function RetellOnboardingWizard() {
 
                   <div className="p-3 rounded-lg border border-line bg-ink text-xs text-muted space-y-1">
                     <div className="text-paper-dim font-medium">What happens next:</div>
-                    <div>1. An Ed25519 keypair is generated <strong className="text-paper">in your browser</strong></div>
-                    <div>2. Each agent manifest is signed locally with your private key</div>
-                    <div>3. Only <strong className="text-paper">public material</strong> (manifests, proofs, public key) is sent to the server</div>
-                    <div>4. The server validates the signatures and registers the agents</div>
+                    <div>1. A signing key is generated <strong className="text-paper">in your browser</strong> and signs each manifest there</div>
+                    <div>2. You save the key file. AgenID never has a copy</div>
+                    <div>3. Only <strong className="text-paper">public material</strong> (manifests, proofs, public key) is sent for registration</div>
                   </div>
 
                   <button
-                    onClick={handleBind}
+                    onClick={handleSign}
                     disabled={loading || !attestationsComplete}
                     className="btn btn-primary w-full"
                   >
                     {loading ? (
-                      <><Spinner /> Signing locally &amp; registering...</>
+                      <><Spinner /> Signing in your browser...</>
                     ) : (
-                      "Generate Keys & Sign Locally"
+                      `Sign ${agents.length} agent${agents.length !== 1 ? "s" : ""}`
                     )}
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ============================================================= */}
+          {/* STEP 4: Connect each identity back to its Retell agent */}
+          {/* ============================================================= */}
+          {step === 4 && bindResult && bindings && (
+            <div className="space-y-6">
+              {/*
+                The registration level renders AMBER, never emerald. Verified Emerald is
+                reserved for third-party-verified state; L1 is a self-declaration. The SVG
+                badge, badge.js, /issue and the Verification Card all agree on this — if
+                this panel used emerald, the same identity would read as verified here and
+                unverified everywhere else in the product.
+
+                The level is taken from the server response, never asserted by this
+                component: a presentation layer must not decide what trust state a record
+                is in. (It read a hardcoded "DECLARED" while the route returned something
+                else, which is exactly the drift this rule exists to stop.)
+              */}
+              <div className="relative bg-amber/10 border border-amber/40 p-6 rounded-xl text-center space-y-3 overflow-hidden">
+                <div className="text-amber text-2xl font-bold tracking-tight">{bindResult.level}</div>
+                <div className="font-mono text-xs text-amber/70">{domain}</div>
+                <div className="text-xs text-paper/60">
+                  {bindings.length} agent{bindings.length !== 1 ? "s" : ""} registered
+                </div>
+                <div className="text-xs text-paper/50">
+                  Self-declared. No third party has checked these claims.
+                </div>
+              </div>
+
+              <div>
+                <h2 className="text-lg font-semibold">Add the identity check to each agent in Retell</h2>
+                <p className="mt-2 text-sm text-muted">
+                  With this function, an agent that is asked who runs it answers from its AgenID record. In the Retell
+                  dashboard, open the agent, add a custom function, and copy in these settings. AgenID does not change
+                  your Retell agents for you.
+                </p>
+              </div>
+
+              {bindings.map((b) => (
+                <RetellFunctionCard key={b.agentId} binding={b} />
+              ))}
+
+              <p className="text-xs text-muted">
+                These signatures expire on {String((bindings[0]!.proof as { expires_at?: unknown }).expires_at).slice(0, 10)}.
+Renew each one before then at{" "}
+                <a href="/renew" className="text-paper underline hover:no-underline">/renew</a>, using the key file you saved.
+              </p>
+
+              <div className="text-xs text-muted leading-relaxed space-y-1">
+                {bindResult.disclosures.map((d) => (
+                  <p key={d}>{d}</p>
+                ))}
+              </div>
             </div>
           )}
         </div>

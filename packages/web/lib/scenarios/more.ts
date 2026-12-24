@@ -931,7 +931,7 @@ export const NEW_SCENARIO_SEO: Readonly<Record<string, ScenarioSeo>> = {
         heading: "How the business checks the SDR agent",
         body: [
           "The SDR agent presents its AgenID. The business's agent resolves it, reads the operator's signed manifest and re-verifies the signature. The manifest carries the operator's own disclosure fields, including whether the agent is an AI, and those show as DECLARED at L1_REGISTERED because they are the operator's statement. The illustration then shows L2_DOMAIN_VERIFIED, meaning an authority checked that the operator controls the domain it names.",
-          "For voice platforms, the Retell and Vapi partner docs (/docs/partners/retell-ai-integration and /docs/partners/vapi-integration) describe how an agent could present its identity: each is an integration pattern, not a package, and no adapter exists for either yet.",
+          "For voice platforms, the Retell and Vapi partner docs (/docs/partners/retell-ai-integration and /docs/partners/vapi-integration) describe how an agent can present its identity. The Retell one is a hosted integration in development, the Vapi one is an integration pattern, and neither is a package.",
         ],
       },
       {
@@ -946,7 +946,7 @@ export const NEW_SCENARIO_SEO: Readonly<Record<string, ScenarioSeo>> = {
       { q: "How can a business tell who an AI caller is?", a: "By asking the caller for its AgenID, resolving it, and re-verifying the operator's signature on the manifest. The business then sees which company declared it operates the agent and which claims about that company have been independently verified." },
       { q: "Does AgenID show whether the caller is an AI?", a: "The manifest includes the operator's own disclosure fields, including whether the agent is an AI. They are self-declared by the operator, which is why they render as DECLARED rather than verified." },
       { q: "Does a verified caller have permission to sell to us?", a: IDENTITY_NOT_PERMISSION },
-      { q: "Is there a Retell or Vapi package for AgenID?", a: "No. The partner docs describe an integration pattern, not a package. No adapter package exists for any voice platform yet, and nothing is published to npm." },
+      { q: "Is there a Retell or Vapi package for AgenID?", a: "No. For Retell, AgenID hosts an integration, in development, that needs no package. For Vapi, the partner doc describes an integration pattern, not a package. No adapter package exists for any voice platform yet, and nothing is published to npm." },
     ],
     related: ["dentist-appointment", "recruiting", "why-identity"],
   },

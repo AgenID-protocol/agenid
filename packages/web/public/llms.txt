@@ -34,7 +34,7 @@ Current state, stated plainly: the reference deployment issues `L1_REGISTERED` (
 - [Documentation index](https://www.agenid.com/docs)
 - [Operator onboarding guide](https://www.agenid.com/docs/onboarding)
 - [Verification API (OpenAPI 3.0.3)](https://www.agenid.com/api/v1/openapi.json): every deployed route
-- [Partner integration briefs](https://www.agenid.com/docs/partners): Retell, Vapi, Bland, ElevenLabs, LangChain, MCP servers, Grok Bot, OpenClaw (patterns, not packages)
+- [Partner integration briefs](https://www.agenid.com/docs/partners): Retell, Vapi, Bland, ElevenLabs, LangChain, MCP servers, Grok Bot, OpenClaw (none is a package; Retell is a hosted integration in development, the rest are patterns)
 - [Ecosystem compatibility matrix](https://www.agenid.com/ecosystem): technical compatibility only; no entry implies a partnership or endorsement
 
 ## Specification

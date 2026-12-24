@@ -1,49 +1,94 @@
 # Attaching AgenID Identity to a Retell AI Agent
 
-**Status: integration pattern, not a shipped package.** There is no `@agenid/adapter-retell` today. This document shows how to wire `agenid:<ULID>` identity and Ed25519 proof verification into a Retell AI agent using Retell's existing, documented APIs plus `@agenid/core`. It is written for engineers integrating the two platforms themselves; nothing described here implies AgenID has a first-party Retell package.
+**Status: development.** This is an integration hosted on agenid.com, not a package: there is no `@agenid/adapter-retell` and nothing to install. It is built against Retell's documented API and tested against responses of that shape. AgenID has not yet run it against a live Retell workspace. It is AgenID's own work; Retell has not reviewed or endorsed it.
 
-Field names below (`metadata`, `webhook_url`, `webhook_events`, `x-retell-signature`) are Retell's own, as documented at [docs.retellai.com](https://docs.retellai.com). Verify against Retell's current docs before shipping — API surfaces change.
+It does three things: registers the Retell agents you choose, gives each one a function that answers "who are you?" from its AgenID record, and lets your backend check that a call came from the Retell agent that identity names.
 
-## Why attach an identity at all
+## What you need
 
-A Retell agent can act for an organization — booking, escalating, answering as that organization — but nothing in a raw Retell `Agent` object says who is accountable for it in a way a third party can check independently. `agenid:<ULID>` gives that agent a permanent identifier; an AgenID manifest and its Ed25519 proof give a caller (or an auditor, or another agent) something they can verify offline, without trusting Retell's or AgenID's database.
+- A Retell API key that can list agents. It is sent to AgenID for one read-only call and is not stored.
+- The domain your organization operates from.
+- Somewhere safe for a private key file. You need it to renew or revoke an identity later.
 
-## Where identity fits in Retell's model
+## Register your agents
 
-Retell's `Agent` object accepts a `metadata` field and `retell_llm_dynamic_variables`, both of which are echoed back in call and webhook payloads (per [Create Agent](https://docs.retellai.com/api-references/create-agent)). That is the natural place to carry an `agenid:<ULID>`:
+Open [agenid.com/onboarding/retell](https://www.agenid.com/onboarding/retell).
+
+1. **Choose agents.** AgenID lists the agents in your workspace. None is preselected, because a registration is public and can be revoked but not deleted.
+2. **Enter your domain.** You can publish a DNS TXT record and check it here, or continue without. The check does not change the level your agents get.
+3. **Sign and register.** You state who operates the agents, what they do, whether they tell people they are an AI, and whether a person can reach a human. Your browser generates an Ed25519 key and signs one manifest per agent. Download the key file, then register. AgenID receives the manifests, the proofs and the public key, never the private key.
+
+Each agent gets a permanent `agenid:<ULID>` at `L1_REGISTERED`: your own signed statement, not a check by anyone else. Levels above L1 cannot be issued yet.
+
+The signed manifest's `identity.description` is set to `Retell agent ID: <id>`. That is a convention of this integration, not part of the protocol. It ties the identity to one Retell agent under your signature, and it is public.
+
+## Let the agent answer for itself
+
+Add a [custom function](https://docs.retellai.com/build/single-multi-prompt/custom-function) to the agent in Retell. The last step of the flow above shows the settings filled in for each agent:
 
 ```json
 {
-  "agent_name": "Support Agent — Acme Corp",
-  "metadata": {
-    "agenid": "agenid:01J8Z3K3F2QZ9X6V7R4T8N2W5Y"
-  }
+  "type": "custom",
+  "name": "check_agenid_identity",
+  "description": "Looks up this agent's public AgenID identity record. ...",
+  "url": "https://www.agenid.com/api/retell/identity/agenid:01J8Z3K3F2QZ9X6V7R4T8N2W5Y",
+  "method": "GET",
+  "speak_during_execution": true,
+  "speak_after_execution": true,
+  "timeout_ms": 10000
 }
 ```
 
-This does not make Retell verify anything — it just makes the identifier travel with every call and webhook event Retell already sends you.
+Keep the method as `GET`. For `POST`, Retell sends the call object with the function call, and that includes the transcript. AgenID does not need it.
 
-## Verifying the identity at call time
+The response carries a `statement` written to be spoken:
 
-Use a [Custom Function](https://docs.retellai.com/build/single-multi-prompt/function-calling) (Retell's term for mid-call tool calling) that resolves the agent's own `agenid:<ULID>` against `https://agenid.com/a/<ulid>` (or the equivalent `Accept: application/json` request) and reports the current verification level back into the conversation, or that a downstream system checks before trusting the call. `@agenid/core` supplies the Ed25519 + RFC 8785 verification primitives; the HTTP fetch and Retell function wiring are yours to write — no SDK glue exists for this yet.
+```json
+{
+  "agent_id": "agenid:01J8Z3K3F2QZ9X6V7R4T8N2W5Y",
+  "status": "ACTIVE",
+  "level": "L1_REGISTERED",
+  "verified": false,
+  "name": "Front Desk",
+  "operator": "Acme Health, Inc.",
+  "operator_domain": "acmehealth.com",
+  "statement": "This agent is registered with AgenID as \"Front Desk\". Acme Health, Inc., at acmehealth.com, signed a statement that it operates this agent. That is the operator's own statement and has not been independently verified. The public record is on agenid.com.",
+  "card_url": "https://www.agenid.com/a/agenid:01J8Z3K3F2QZ9X6V7R4T8N2W5Y"
+}
+```
 
-## Verifying webhook authenticity
+An agent built on your own LLM can call the same address from your server.
 
-Retell signs every webhook payload and sends the signature in the `x-retell-signature` header; Retell's own SDKs include a verification helper (see [Webhook Overview](https://docs.retellai.com/features/webhook-overview)). Verifying that header authenticates the payload as coming from Retell — it is a separate concern from AgenID's proof, which authenticates a claim about the *agent's identity*. Both checks matter and neither substitutes for the other:
+## Check a call from your backend
 
-- `x-retell-signature` → "this event really came from Retell."
-- AgenID manifest proof → "this specific agent's identity claim was really signed by its declared operator (and, if verified, checked by an independent authority)."
+A copied function would let a different agent read out your agent's identity. Your backend can catch that, because Retell's webhooks carry the `agent_id` of the agent that took the call.
 
-## What's not built yet
+1. Verify the `x-retell-signature` header with Retell's SDK, as described in the [webhook overview](https://docs.retellai.com/features/webhook-overview). That shows the event came from Retell.
+2. Pass the event's `call.agent_id` to AgenID: `GET /api/retell/identity/{agenid}?retell_agent_id={call.agent_id}`.
+3. Read `retell_agent_match`:
 
-- No `@agenid/adapter-retell` package. If one gets built, it would wrap the Custom Function pattern above, not replace it.
-- No confirmed shape for Retell's `metadata` field beyond "accepts an object, echoed back" — Retell's docs don't specify a schema for it, so treat the example above as illustrative, not normative.
-- Regulatory framing for any AI-disclosure requirement in this flow should cite **EU AI Act Article 50**, not any California disclosure statute — see the AgenID spec's own disclosure guidance.
+| Value | Meaning |
+|---|---|
+| `match` | The signed manifest names this Retell agent |
+| `mismatch` | The signed manifest names a different Retell agent |
+| `not_declared` | The identity was registered another way and names no Retell agent |
+
+Check `status` and `level` as well: a match on a revoked identity is still revoked. An `agent_id` that did not come from a verified webhook proves nothing here.
+
+To check the cryptography yourself instead of trusting AgenID's answer, fetch the full envelope from `/api/resolve/{agenid}` and verify it as described in the [onboarding guide](https://www.agenid.com/docs/onboarding).
+
+## Limits
+
+- **The spoken answer describes a registration, not the voice on the line.** The agent reads out its own record. A caller who needs more should look the identifier up on agenid.com.
+- **Proofs expire after 90 days.** Renew each agent at [agenid.com/renew](https://www.agenid.com/renew) with your key file. If you do not, the identity reports that the operator's statement has expired.
+- **AgenID does not change your Retell agents.** You add the function yourself, to each agent.
+- **Changing an agent in Retell does not change its AgenID record.** Neither side is notified.
+- **It is not a compliance check.** Rules on telling people they are talking to an AI, such as EU AI Act Article 50, depend on what the agent does on the call.
 
 ## References
 
-- [Retell AI — Create Agent](https://docs.retellai.com/api-references/create-agent)
-- [Retell AI — Function Calling Overview](https://docs.retellai.com/build/single-multi-prompt/function-calling)
-- [Retell AI — Webhook Overview](https://docs.retellai.com/features/webhook-overview)
+- [Retell AI: List Agents](https://docs.retellai.com/api-references/list-agents)
+- [Retell AI: Custom Function](https://docs.retellai.com/build/single-multi-prompt/custom-function)
+- [Retell AI: Webhook Overview](https://docs.retellai.com/features/webhook-overview)
+- [AgenID API reference](https://github.com/AgenID-protocol/agenid/blob/main/docs/api.md)
 - [AgenID Protocol Specification](https://github.com/AgenID-protocol/spec)
-- `@agenid/core` — the TypeScript reference implementation. Not published to npm yet; its source is public at https://github.com/AgenID-protocol/agenid/tree/main/packages/core.

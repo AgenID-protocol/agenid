@@ -31,7 +31,8 @@ Read [PROJECT_STATE.md](PROJECT_STATE.md) for the authoritative, dated breakdown
 | Assertion issuance (`L2`–`L4`) | **Not deployed** — blocked on the root authority key ceremony |
 | `L5` | **Reserved by the spec. Not issuable.** |
 | `AUTHORIZED` claim state | **No signed object until protocol v1.2** |
-| Platform adapter packages (Retell, Vapi, Bland, ElevenLabs, LangChain, …) | **Planned** — the `docs/partners/` briefs are integration patterns, not shipped packages |
+| Retell integration: agent import, browser signing, identity endpoint for a Retell custom function | **Development** — not yet run against a live Retell workspace; see [the brief](docs/partners/retell-ai-integration.md) |
+| Platform adapter packages (Retell, Vapi, Bland, ElevenLabs, LangChain, …) | **Planned** — no `docs/partners/` brief describes a shipped package |
 
 **The honest ceiling today: the reference deployment can issue `L1_REGISTERED` and nothing above it.** L1 is a self-declaration — the operator signed it, and no third party has checked it. Every surface in this product renders L1 amber, never emerald, for exactly that reason. Third-party verification levels require a trust root that does not yet exist; see [docs/trust-model.md](docs/trust-model.md).
 
@@ -137,7 +138,7 @@ Not deployed, and labelled as such everywhere they are referenced: `POST /v1/age
 
 ## Integrations
 
-`docs/partners/` holds integration briefs for Retell, Vapi, Bland, ElevenLabs, Grok Bot, LangChain, MCP Server, and OpenClaw. **Every one of them is a documented pattern, not a shipped package**, and each carries that disclaimer in its own text. `@agenid/adapter-*` packages are planned and not started.
+`docs/partners/` holds integration briefs for Retell, Vapi, Bland, ElevenLabs, Grok Bot, LangChain, MCP Server, and OpenClaw. **None of them is a shipped package**, and each says so in its own text. Retell's describes an integration hosted on agenid.com, in development; the rest are documented patterns. `@agenid/adapter-*` packages are planned and not started.
 
 Platform compatibility claims live in `packages/web/data/ecosystem/*.json` — one reviewable file per platform, validated in CI by `lib/ecosystem.ts`. Raising any entry above `compatible` requires evidence in the same commit.
 

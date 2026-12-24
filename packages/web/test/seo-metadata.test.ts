@@ -142,7 +142,7 @@ describe("partner brief descriptions", () => {
       expect(d.length, slug).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
       expect(d.length, slug).toBeLessThanOrEqual(DESCRIPTION_MAX);
       expect(d, slug).not.toMatch(/\]\(|\*\*|`|https?:\/\//);
-      expect(d, slug).toMatch(/pattern, not a/i);
+      expect(d, slug).toMatch(slug === "retell-ai-integration" ? /hosted integration, not a package/i : /pattern, not a/i);
       expect(getPartnerDoc(slug)?.description).toBe(d);
     }
   });

@@ -20,7 +20,7 @@
 | **Production status** | **PRODUCTION** for registration, resolution, verification cards and badges |
 | **Deployment status** | Vercel, deployed from `main`, root directory `packages/web` |
 | **Last verified** | 2026-10-19, commit `b2dff44`, by `check:docs --live` (every documented endpoint claim and the OpenAPI path count against production) and direct SQL against the production registry |
-| **Test suite** | **1,553 passing** — core 99, api 118, cli 8, mcp-server 12, web 1,316. CI reports the authoritative count for the committed tree. |
+| **Test suite** | **1,566 passing** — core 99, api 118, cli 8, mcp-server 12, web 1,329. CI reports the authoritative count for the committed tree. |
 | **CI** | **Green on Node 20, 22 and 24.** Previously red on the Node 20 leg for several commits; root-caused and fixed in `a95928b`. A second job, `spec-sync`, fails the build if the §8 vector fixture or any of the five JSON Schemas drifts from `AgenID-protocol/spec`. |
 | **npm** | Nothing published. `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server` all 404 on the registry (rechecked 2026-12-23). |
 | **Production registry** | Supabase Postgres. 2026-12-23: 8 agents, 8 operator keys, 16 ledger events (two per registration, so no registration has lost its audit trail), 0 assertions, 0 directory listings; every agent `ACTIVE`. |
@@ -110,7 +110,7 @@ Nothing is currently deprecated. `_quarantine/` holds removed fabricated stubs f
 
 **Verify an agent (third party).** Resolve `/a/<agenid>` in a browser for the Verification Card, or with `Accept: application/json` for the envelope → re-run verification offline with `@agenid/core` → fetch the operator key from the registry (`/v1/keys/{key-ulid}`, the path the envelope advertises) and from the operator's own `.well-known/agenid/keys.json`, and require that they agree. Both halves are deployed; the second exists only where the operator publishes it.
 
-**Retell fleet onboarding.** `/onboarding/retell` (`noindex`, linked from nothing) collects operator identity and attestations, signs client-side, and batch-registers through `POST /api/retell/bind`, which delegates to the same registration implementation as the public write path.
+**Retell fleet onboarding.** `/onboarding/retell` (`noindex`) lists the workspace's agents, lets the operator choose which to register, collects operator identity and attestations, signs client-side, requires the key file to be saved, and batch-registers through `POST /api/retell/bind`, which delegates to the same registration implementation as the public write path. It then shows the Retell custom function for each agent, which calls `GET /api/retell/identity/{agenid}`. **Development:** built against Retell's documented API, not yet run against a live Retell workspace. The route stays `noindex` until it has been; the Retell partner brief links to it.
 
 **Prove domain control.** Publish a `_agenid.<domain>` TXT record, then `POST /api/verify-dns` (or use `/verify/domain`, which polls `POST /api/domain/status`). This reports evidence of domain control. **It does not and cannot issue L2** — that needs the root key.
 
@@ -123,7 +123,8 @@ Full reference, verified live: [docs/api.md](docs/api.md).
 | `POST /api/v1/agents` · `GET /api/resolve/{agenid}` · `GET /a/{agenid}` · `POST /api/v1/verify` · `GET /api/v1/openapi.json` · `GET /badge/{agenid}/shield.svg` · `GET /badge.js` | **Production** |
 | `POST /api/verify-dns` | Production — the one standalone TXT check |
 | `POST /api/domain/status` | Production — provider, record and key-discovery state in one read |
-| `POST /api/retell/declare` · `/bind` · `/agents` | Production |
+| `POST /api/retell/declare` · `/bind` | Production |
+| `POST /api/retell/agents` · `GET /api/retell/identity/{agenid}` | Development — not yet run against a live Retell workspace |
 | `GET /v1/keys/{key-ulid}` | Production |
 | `POST /v1/agents/{id}/assertions` · `/.well-known/agenid/authorities.json` | **Not deployed** (404) |
 
@@ -156,7 +157,7 @@ Ledger event types: `agent.registered`, `key.published`, `assertion.issued`, `ma
 | Cloudflare / GoDaddy DNS write APIs | **Deleted** — AgenID holds no DNS provider credential; one-click setup goes through Domain Connect at the operator's own provider |
 | Retell API | **Active** — one read-only call with a caller-supplied key, never stored; same-origin requests only |
 | npm registry | **Unavailable** — the `@agenid` org does not exist; nothing published |
-| Retell, Vapi, Bland, ElevenLabs, Grok Bot, LangChain, MCP Server, OpenClaw adapter packages | **Planned** — `docs/partners/` holds integration *patterns*; each carries its own "no adapter package exists" disclaimer |
+| Retell, Vapi, Bland, ElevenLabs, Grok Bot, LangChain, MCP Server, OpenClaw adapter packages | **Planned** — each `docs/partners/` brief says it is not a package. Retell has a hosted integration, in development |
 
 ## Security status
 
@@ -177,7 +178,7 @@ Full treatment: [docs/trust-model.md](docs/trust-model.md) and [docs/threat-mode
 7. **`/onboarding/retell` cannot complete a one-click DNS setup.** Its `apply_url` is null until AgenID's Domain Connect service template is registered with providers, so the operator adds the TXT record by hand. This is the correct failure mode — the alternative was a link that 404s on someone else's dashboard — but it is a real gap in that flow.
 8. **Only one lifecycle transition is written: operator-signed revocation.** `CHANGED`, `STALE` and `SUSPENDED` are never set, nothing but the operator can revoke an agent, and how fast a revocation reaches a relying party that cached `ACTIVE` is not specified ([docs/revocation-propagation.md](docs/revocation-propagation.md) is a proposal).
 9. **Some content is mirrored rather than shared** — the v1.1.1 schemas and §8 vectors are copies of `AgenID-protocol/spec` (the `spec-sync` CI job fails on any difference), and `content/partners/` and `content/onboarding.md` are copies of `docs/` (`check:docs` fails on any difference, since 2026-10-19). The copies are enforced, not hand-checked, but they are still copies.
-10. **`/onboarding/retell` has never been rendered in a browser.** It has been exercised over HTTP and by grepping the shipped JS bundle only.
+10. **`/onboarding/retell` has never been run against a live Retell workspace.** It has been driven end to end in a browser with Retell's documented response shape standing in for Retell (2026-12-23).
 11. **A malformed percent-escape is a `500` on a self-hosted `next start`.** `/v1/keys/%ZZ` and `/v1/keys/%` make Next's own parameter decoding throw before the route handler runs, so the raw-target rule never gets to answer them. It cannot be fixed inside a route handler. Production is unaffected: Vercel's edge refuses those targets with its own plain `400 Bad Request` first — verified by sending the raw target directly, since curl will not transmit it.
 12. **A single layer of unreserved-character percent-encoding in a path is invisible on Vercel.** The platform normalizes it away before any application code runs, so this registry cannot tell `/v1/keys/01J8…` from `/v1/keys/%30%31…`. That is RFC 3986 §2.3 equivalence, not an alias — and nothing beyond one layer resolves on any platform — but it does mean a local test cannot prove production's answer for that one spelling.
 13. **No deployment binding exists.** v1.1.1 has no object tying an identity to the runtime it executes on, so presenting a valid identity from an unauthorized deployment is not detectable by the protocol. Found by the first pilot; see [docs/grok-bot-pilot.md](docs/grok-bot-pilot.md).
