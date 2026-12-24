@@ -130,7 +130,15 @@ If a claim is about the product's capability, it must trace back to an implement
 
 The three packages are *packaged* for publication — each ships its own `LICENSE` (npm never picks one up from the repository root) and `README.md`, and declares `publishConfig.access: public`, without which a scoped `npm publish` fails or publishes privately. `pnpm run check:docs` asserts all three, so a package cannot quietly stop being publishable.
 
-`.github/workflows/release.yml` is the release path: `workflow_dispatch` only, one package per run, `dry_run: true` by default, and it refuses to ship a tarball that carries no LICENSE or README. It requests `id-token: write` so `npm publish --provenance` can attach an attestation — but **npm only attaches provenance from a public repository**, so no document may claim provenance exists until an actual release has produced one. A first publish needs a granular token in `secrets.NPM_TOKEN`; once each package exists on npm, link it to the workflow there and drop the token in favour of trusted publishing.
+`pnpm run check:packages` packs all three, installs the tarballs into an empty project with npm, runs the `@agenid/core` README example, and calls every MCP tool. CI runs it on every pull request. Always pack with `pnpm pack`: `npm publish` on a package directory ships `workspace:*` unchanged, and npm cannot install that.
+
+**No npm token is stored in GitHub, pasted anywhere, or needed.**
+
+1. **First version of a package.** npm cannot trust a workflow for a package that does not exist. Run `release.yml` on `main` with `dry_run: true`, then a signed-in npm maintainer publishes the tarball it produced (`npm publish <file>.tgz --access public`) and approves the 2FA prompt. Release `@agenid/core` first, because the other two depend on it. This version carries no provenance.
+2. **When the second version is ready.** On npmjs.com, open the package's settings and add a trusted publisher: GitHub Actions, `AgenID-protocol/agenid`, workflow `release.yml`, staged publishing only. npm drops this setting if no release succeeds within two days, so do not add it early. Set publishing access to require 2FA and disallow tokens.
+3. **Every later version.** Run `release.yml` on `main` with `dry_run: false`. It stages the version with a short-lived GitHub credential. Nothing is installable until a maintainer approves it on npmjs.com with 2FA. npm attaches provenance to these releases automatically; no document may claim provenance until one has produced it.
+
+After a first publish, update every "not published to npm" statement in the same change (`grep -rn "published to npm"`), and the T-4 test in `packages/web/test/public-links.test.ts`.
 
 ## Conformance
 

@@ -20,9 +20,9 @@
 | **Production status** | **PRODUCTION** for registration, resolution, verification cards and badges |
 | **Deployment status** | Vercel, deployed from `main`, root directory `packages/web` |
 | **Last verified** | 2026-10-19, commit `b2dff44`, by `check:docs --live` (every documented endpoint claim and the OpenAPI path count against production) and direct SQL against the production registry |
-| **Test suite** | **1,545 passing** — core 99, api 118, cli 8, mcp-server 4, web 1,316. CI reports the authoritative count for the committed tree. |
+| **Test suite** | **1,553 passing** — core 99, api 118, cli 8, mcp-server 12, web 1,316. CI reports the authoritative count for the committed tree. |
 | **CI** | **Green on Node 20, 22 and 24.** Previously red on the Node 20 leg for several commits; root-caused and fixed in `a95928b`. A second job, `spec-sync`, fails the build if the §8 vector fixture or any of the five JSON Schemas drifts from `AgenID-protocol/spec`. |
-| **npm** | Nothing published. `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server` all 404 on the registry (rechecked 2026-10-19). |
+| **npm** | Nothing published. `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server` all 404 on the registry (rechecked 2026-12-23). |
 | **Production registry** | Supabase Postgres. 2026-12-23: 8 agents, 8 operator keys, 16 ledger events (two per registration, so no registration has lost its audit trail), 0 assertions, 0 directory listings; every agent `ACTIVE`. |
 
 **The honest ceiling: `L1_REGISTERED` is the highest level this deployment can issue, and L1 is a self-declaration.** Every surface renders it amber, never emerald.
@@ -81,7 +81,7 @@ Independently checked against the deployed system — not inferred from the code
 - Request-level authentication (nothing binds a live HTTP request to a registered agent).
 - An authorization layer: scopes, delegation from a principal, and revocation. See [docs/SECURITY-GAP-ANALYSIS.md](docs/SECURITY-GAP-ANALYSIS.md).
 - `@agenid/adapter-*` packages for the eight documented platforms. Not started.
-- npm publication of `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server`. Scope confirmed unclaimed; the `@agenid` org does not yet exist. All three are now *packaged* for it — LICENSE, README and `publishConfig.access` in place, asserted by `check:docs` — and `.github/workflows/release.yml` is a manual, dry-run-by-default publish path. **Nothing is published, and provenance does not exist until a real release produces one:** npm attaches a provenance attestation only from a public repository.
+- npm publication of `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server`. Scope confirmed unclaimed; the `@agenid` org does not yet exist. All three are now *packaged* for it — LICENSE, README and `publishConfig.access` in place, asserted by `check:docs`, and installed and exercised from an empty project by `check:packages` — and `.github/workflows/release.yml` is a manual, dry-run-by-default path that uses no npm token and only stages a version for a maintainer to approve. The first version of each package has to be published by a signed-in maintainer. **Nothing is published, and provenance does not exist until a real release produces one.**
 - Go and Rust reference implementations.
 - Rendered-browser visual QA and Lighthouse pass; reduced-motion and keyboard navigation confirmed in a real browser.
 
