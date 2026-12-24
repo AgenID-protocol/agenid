@@ -54,7 +54,7 @@ export default function RenewPage() {
           <h2 className="mt-6 text-xl font-semibold tracking-tight">From your own tooling</h2>
           <p className="mt-3 text-sm text-muted">
             <code className="font-mono text-xs">POST /api/v1/agents/&#123;agenid&#125;/proof</code> with a new signed{" "}
-            <Link href="/schemas/v1.1.1/manifest-proof.json" className="text-paper underline hover:no-underline">ManifestProof</Link>{" "}
+            <a href="/schemas/v1.1.1/manifest-proof.json" className="text-paper underline hover:no-underline">ManifestProof</a>{" "}
             over the registered manifest. See the{" "}
             <Link href="/docs" className="text-paper underline hover:no-underline">API reference</Link>.
           </p>
