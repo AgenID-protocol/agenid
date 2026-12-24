@@ -185,7 +185,7 @@ function Card({ env, id, keyState }: { env: Envelope; id: string; keyState: KeyS
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="card p-5">
           <h2 className="text-sm font-semibold">Re-verify it yourself</h2>
           <p className="mt-2 text-sm text-paper-dim">Fetch the signed envelope and check the proof with any RFC 8785 + Ed25519 implementation. You do not have to trust this page.</p>
@@ -200,7 +200,7 @@ function Card({ env, id, keyState }: { env: Envelope; id: string; keyState: KeyS
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4">
+      <div className="mt-6 grid grid-cols-1 gap-4">
         <JsonInspector title="Raw proof (ManifestProof)" data={env.proof} />
         <JsonInspector title={`Assertions (${env.assertions.length})`} data={env.assertions} />
         <JsonInspector title="Full resolution envelope" data={env} />
