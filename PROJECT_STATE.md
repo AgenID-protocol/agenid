@@ -20,7 +20,7 @@
 | **Production status** | **PRODUCTION** for registration, resolution, verification cards and badges |
 | **Deployment status** | Vercel, deployed from `main`, root directory `packages/web` |
 | **Last verified** | 2026-10-19, commit `b2dff44`, by `check:docs --live` (every documented endpoint claim and the OpenAPI path count against production) and direct SQL against the production registry |
-| **Test suite** | **1,544 passing** — core 99, api 118, cli 8, mcp-server 4, web 1,315. CI reports the authoritative count for the committed tree. |
+| **Test suite** | **1,545 passing** — core 99, api 118, cli 8, mcp-server 4, web 1,316. CI reports the authoritative count for the committed tree. |
 | **CI** | **Green on Node 20, 22 and 24.** Previously red on the Node 20 leg for several commits; root-caused and fixed in `a95928b`. A second job, `spec-sync`, fails the build if the §8 vector fixture or any of the five JSON Schemas drifts from `AgenID-protocol/spec`. |
 | **npm** | Nothing published. `@agenid/core`, `@agenid/cli`, `@agenid/mcp-server` all 404 on the registry (rechecked 2026-10-19). |
 | **Production registry** | Supabase Postgres. 2026-12-23: 8 agents, 8 operator keys, 16 ledger events (two per registration, so no registration has lost its audit trail), 0 assertions, 0 directory listings; every agent `ACTIVE`. |

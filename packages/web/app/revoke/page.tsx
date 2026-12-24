@@ -51,7 +51,7 @@ export default function RevokePage() {
           <h2 className="mt-6 text-xl font-semibold tracking-tight">From your own tooling</h2>
           <p className="mt-3 text-sm text-muted">
             <code className="font-mono text-xs">POST /api/v1/agents/&#123;agenid&#125;/revocation</code> with a signed{" "}
-            <Link href="/schemas/v1.2/revocation.json" className="text-paper underline hover:no-underline">Revocation</Link>{" "}
+            <a href="/schemas/v1.2/revocation.json" className="text-paper underline hover:no-underline">Revocation</a>{" "}
             (<code className="font-mono text-xs">revokes_type: &quot;agent&quot;</code>). See the{" "}
             <Link href="/docs" className="text-paper underline hover:no-underline">API reference</Link>.
           </p>
