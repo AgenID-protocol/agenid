@@ -104,7 +104,13 @@ export function Footer() {
         <div className="mt-12 flex flex-col gap-3 border-t border-line pt-6 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
           {/* "MIT" unqualified read as "this product is open-source". The MIT-licensed,
               publicly readable artifacts are the specification and the conformance suite. */}
-          <span>AgenID Protocol v1.1.1 · Specification MIT-licensed · Maintained by AI Venture Holdings LLC</span>
+          <span>
+            AgenID Protocol v1.1.1 · Specification MIT-licensed · Built by{" "}
+            <a href="https://aiventureholdings.com" target="_blank" rel="noopener" className="hover:text-paper hover:underline">
+              AI Venture Holdings
+            </a>{" "}
+            LLC
+          </span>
           <span className="font-mono">agenid:&lt;ULID&gt; · RFC 8785 JCS · Ed25519</span>
         </div>
       </div>
