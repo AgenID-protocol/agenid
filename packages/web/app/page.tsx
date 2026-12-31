@@ -37,7 +37,7 @@ export const metadata: Metadata = pageMetadata({
  *              No customer proof or performance figures exist, and none are shown.
  *   Objections Private key? Which level? Trust AgenID's database? npm? Partners? Revocation?
  *   Events     cta_click{location}, resolver_submit — marked with data-event attributes;
- *              no analytics provider is installed, so nothing is sent yet (logged gap).
+ *              these events are not wired to analytics yet (Google Analytics counts page views only).
  *
  * Every factual sentence from the previous homepage is kept. The order changed, the words
  * did not. In particular "defined" and "issued" stay two separate, labelled claims.

@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
+import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { SITE_URL } from "@/lib/api";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/seo";
 
@@ -81,6 +82,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             launcher is disabled (emerald, 2.53:1 contrast, undersized badge); ours opens it. */}
         <Script src="https://bugloop.ai/w.js" data-bugloop-key="bl_pk_2cca2375ca9bde31ad21034012b12a67" data-bugloop-launcher="none" strategy="afterInteractive" />
         <FeedbackLauncher />
+        {/* AIVH standard GA4 tag (Consent Mode v2) */}
+        <GoogleAnalytics />
       </body>
     </html>
   );

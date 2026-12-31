@@ -209,6 +209,12 @@ export default function TrustPage() {
           way. A listing is not an endorsement and changes no verification level. There is no search or enumeration of
           unlisted agents on this deployment. This changed on 2026-09-23 and is disclosed here rather than silently.
         </p>
+        <p>
+          This website uses Google Analytics to count page views. Google receives the pages you view, the referring
+          page, your device and browser type and an approximate location derived from your IP address, and sets
+          cookies such as <span className="font-mono">_ga</span> to tell visits apart. In the European Economic Area,
+          the UK and Switzerland it runs without cookies.
+        </p>
       </Section>
     </div>
       <aside className="hidden lg:block">
