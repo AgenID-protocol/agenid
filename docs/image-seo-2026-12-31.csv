@@ -1,0 +1,17 @@
+source file,old image file,new image file,old alt,new alt,other fixes
+packages/web/public/agenid-mark.png,agenid-mark.png,agenid-mark.png,"(alt="""" in Mark and OG card)",unchanged (decorative; site name is adjacent text),already fine; 213 KB 512px PNG used as Organization logo + OG card - flagged for optional recompression
+packages/web/app/icon.png,icon.png,icon.png,n/a (favicon),n/a,already fine (96px)
+packages/web/app/apple-icon.png,apple-icon.png,apple-icon.png,n/a (touch icon),n/a,already fine (180px)
+packages/web/app/favicon.ico,favicon.ico,favicon.ico,n/a (favicon),n/a,already fine
+packages/web/public/icon-192.png,icon-192.png,icon-192.png,n/a (manifest icon),n/a,already fine
+packages/web/app/opengraph-image.tsx + twitter-image.tsx,generated 1200x630 card,unchanged,og:image:alt = site tagline,unchanged,already fine
+packages/web/app/how-it-works/[slug]/opengraph-image.tsx,generated per-page card,unchanged,og:image:alt = page title,unchanged,already fine
+packages/web/app/docs/partners/[slug]/opengraph-image.tsx,generated per-page card,unchanged,og:image:alt = page title,unchanged,already fine
+packages/web/app/badge/[agenid]/shield.svg/route.ts,dynamic badge SVG,unchanged,role=img + aria-label + <title>,unchanged,already fine
+packages/web/components/Nav.tsx (check glyph + chevron),inline,inline,aria-hidden,unchanged,already fine (decorative; text "AgenID" is the link name)
+packages/web/components/DomainFlow.tsx (6 svgs),inline,inline,aria-hidden,unchanged,already fine
+packages/web/components/IdentityStory.tsx (4 svgs),inline,inline,aria-hidden,unchanged,already fine
+packages/web/components/IssueWizard.tsx (done check),inline,inline,role=img aria-label="done",unchanged,already fine
+packages/web/components/ecosystem/EcosystemHub.tsx (cloud),inline,inline,role=group + aria-label,unchanged,already fine
+packages/web/app/onboarding/retell/page.tsx (spinner),inline,inline,(none),aria-hidden="true",decorative spinner hidden from screen readers
+packages/web/test/image-alt.test.ts,n/a,n/a,n/a,n/a,new guard: fails if any <img>/<Image> lacks alt or any inline <svg> is neither hidden nor named
